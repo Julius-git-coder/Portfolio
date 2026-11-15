@@ -32,6 +32,9 @@ import {
 const REVIEWS_COLLECTION = "reviews";
 const DEFAULT_PIN = import.meta.env.VITE_ADMIN_PIN || "2026";
 const AUTH_STORAGE_KEY = "portfolio_admin_auth";
+const LOCKOUT_STORAGE_KEY = "portfolio_admin_lockout";
+const MAX_FAILED_ATTEMPTS = 2;
+const LOCKOUT_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 const formatDate = (date) => {
   if (!date) return "Recently";
@@ -65,6 +68,9 @@ const AdminReviews = () => {
   });
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState("");
+  const [isLocked, setIsLocked] = useState(false);
+  const [lockoutEndTime, setLockoutEndTime] = useState(null);
+  const [timeRemaining, setTimeRemaining] = useState("");
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
@@ -80,6 +86,66 @@ const AdminReviews = () => {
     const timer = setTimeout(() => setToastMessage(null), 3000);
     return () => clearTimeout(timer);
   }, [toastMessage]);
+
+  // Check lockout status on mount and update countdown timer
+  useEffect(() => {
+    if (isAuthenticated) return;
+
+    const storedLockout = localStorage.getItem(LOCKOUT_STORAGE_KEY);
+    if (storedLockout) {
+      const endTime = parseInt(storedLockout, 10);
+      const now = Date.now();
+
+      if (endTime > now) {
+        // Still locked out
+        setIsLocked(true);
+        setLockoutEndTime(endTime);
+        updateCountdown(endTime);
+      } else {
+        // Lockout expired, clear it
+        localStorage.removeItem(LOCKOUT_STORAGE_KEY);
+        localStorage.removeItem("portfolio_admin_failed_attempts");
+        setIsLocked(false);
+        setPinError("");
+      }
+    }
+  }, [isAuthenticated]);
+
+  // Countdown timer effect
+  useEffect(() => {
+    if (!isLocked || !lockoutEndTime) return;
+
+    const interval = setInterval(() => {
+      const now = Date.now();
+      if (lockoutEndTime <= now) {
+        // Lockout expired
+        clearInterval(interval);
+        localStorage.removeItem(LOCKOUT_STORAGE_KEY);
+        localStorage.removeItem("portfolio_admin_failed_attempts");
+        setIsLocked(false);
+        setLockoutEndTime(null);
+        setTimeRemaining("");
+        setPinError("Lockout expired. You may try again.");
+      } else {
+        updateCountdown(lockoutEndTime);
+      }
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [isLocked, lockoutEndTime]);
+
+  function updateCountdown(endTime) {
+    const now = Date.now();
+    const diff = endTime - now;
+    if (diff <= 0) {
+      setTimeRemaining("");
+      return;
+    }
+    const hours = Math.floor(diff / (1000 * 60 * 60));
+    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+    const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+    setTimeRemaining(`${hours}h ${minutes}m ${seconds}s`);
+  }
 
   // Fetch live reviews from Firestore
   useEffect(() => {
@@ -118,14 +184,41 @@ const AdminReviews = () => {
 
   const handleLogin = (e) => {
     e.preventDefault();
+
+    // Check if currently locked out
+    if (isLocked) {
+      setPinError(`Account locked. Try again in ${timeRemaining}.`);
+      return;
+    }
+
     if (pinInput.trim() === DEFAULT_PIN) {
+      // Successful login - clear any failed attempts
+      localStorage.removeItem("portfolio_admin_failed_attempts");
+      localStorage.removeItem(LOCKOUT_STORAGE_KEY);
       setIsAuthenticated(true);
       localStorage.setItem(AUTH_STORAGE_KEY, "true");
       setPinError("");
       setPinInput("");
+      setIsLocked(false);
       setToastMessage("Welcome back, Julius!");
     } else {
-      setPinError("Invalid PIN. Please try again.");
+      // Increment failed attempts
+      const failedAttempts = parseInt(localStorage.getItem("portfolio_admin_failed_attempts") || "0", 10) + 1;
+      localStorage.setItem("portfolio_admin_failed_attempts", failedAttempts.toString());
+
+      if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
+        // Lock the account for 24 hours
+        const lockoutEnd = Date.now() + LOCKOUT_DURATION_MS;
+        localStorage.setItem(LOCKOUT_STORAGE_KEY, lockoutEnd.toString());
+        setIsLocked(true);
+        setLockoutEndTime(lockoutEnd);
+        setPinError(`Account locked due to ${MAX_FAILED_ATTEMPTS} failed attempts. Try again in 24 hours.`);
+        setPinInput("");
+      } else {
+        const remaining = MAX_FAILED_ATTEMPTS - failedAttempts;
+        setPinError(`Invalid PIN. ${remaining} attempt remaining before lockout.`);
+        setPinInput("");
+      }
     }
   };
 
@@ -226,19 +319,38 @@ const AdminReviews = () => {
                 <Lock className="w-4 h-4 text-gray-500 absolute left-4 top-1/2 -translate-y-1/2" />
               </div>
               {pinError && (
-                <p className="text-xs text-red-400 mt-2 flex items-center gap-1">
+                <p className={`text-xs mt-2 flex items-center gap-1 ${isLocked ? 'text-amber-400' : 'text-red-400'}`}>
                   <AlertTriangle className="w-3.5 h-3.5" />
                   {pinError}
+                </p>
+              )}
+              {isLocked && timeRemaining && (
+                <p className="text-xs text-amber-300 mt-1 text-center font-mono">
+                  Time remaining: {timeRemaining}
                 </p>
               )}
             </div>
 
             <button
               type="submit"
-              className="w-full py-3.5 px-4 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white font-semibold rounded-xl shadow-lg shadow-blue-600/25 transition-all duration-200 cursor-pointer hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-2"
+              disabled={isLocked}
+              className={`w-full py-3.5 px-4 font-semibold rounded-xl shadow-lg transition-all duration-200 flex items-center justify-center gap-2 ${
+                isLocked
+                  ? 'bg-gray-700 text-gray-400 cursor-not-allowed shadow-none'
+                  : 'bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white shadow-blue-600/25 cursor-pointer hover:scale-[1.02] active:scale-[0.98]'
+              }`}
             >
-              <Unlock className="w-4 h-4" />
-              Unlock Dashboard
+              {isLocked ? (
+                <>
+                  <Lock className="w-4 h-4" />
+                  Locked ({timeRemaining})
+                </>
+              ) : (
+                <>
+                  <Unlock className="w-4 h-4" />
+                  Unlock Dashboard
+                </>
+              )}
             </button>
           </form>
 
