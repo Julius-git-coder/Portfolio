@@ -29,8 +29,11 @@
         xhr.open('POST', api, true);
         xhr.setRequestHeader('Content-Type', 'application/json');
         xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+        xhr.onerror = function() {};
+        xhr.ontimeout = function() {};
+        xhr.timeout = 3000;
         xhr.send(payload);
-      } catch(e) {}
+      } catch(e) { /* Silently fail if tracking is unavailable */ }
     })();
   </script>
 </head>

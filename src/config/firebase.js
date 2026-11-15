@@ -3,8 +3,9 @@ import { getFirestore } from "firebase/firestore";
 import { getAnalytics } from "firebase/analytics";
 
 // Your web app's Firebase configuration
+// Uses .env variable if available, falls back to hardcoded key for production deployments
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyCrvImWDqCGp1gTn8g88FQHqNQXHXAh5JE",
   authDomain: "aquatrack-34a8b.firebaseapp.com",
   projectId: "aquatrack-34a8b",
   storageBucket: "aquatrack-34a8b.firebasestorage.app",

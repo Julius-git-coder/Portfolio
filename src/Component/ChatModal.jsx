@@ -1,7 +1,27 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useRef, useEffect, useMemo, useCallback, Component } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Send, User, Lock, Sparkles } from "lucide-react";
-import { model as geminiModel, GEMINI_API_KEY } from "../config/gemini";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { generateGroqResponse, GROQ_API_KEY } from "../config/groq";
+
+// Error boundary to prevent ReactMarkdown crashes from malformed content
+class MarkdownErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) {
+      // Fallback: render plain text if markdown parsing fails
+      return <p className="text-sm whitespace-pre-wrap">{this.props.text}</p>;
+    }
+    return this.props.children;
+  }
+}
 
 // ============================================================
 // RAG-POWERED CHAT BOT — Trained on ALL Portfolio Data
@@ -92,6 +112,7 @@ const SYNONYMS = {
   'ggt': ['print', 'pos', 'point of sale', 'print shop'],
   'church': ['church management', 'attendance', 'finance', 'worship'],
   'justfreddiesgh': ['just freddie', 'justfreddie', 'restaurant', 'food', 'ordering'],
+  'bbluxury': ['bb luxury', 'bbluxury', 'hotel', 'booking', 'luxury', 'hospitality'],
   'hydroflow': ['water', 'hydration', 'health tracking'],
   'gradea': ['grade-a', 'education', 'student', 'school', 'academic'],
   'healthe': ['health', 'wellness', 'fitness', 'medical'],
@@ -143,7 +164,7 @@ const KNOWLEDGE_CORPUS = [
   },
   {
     id: 'reviews-1',
-    text: 'You can see and leave reviews for Julius on his portfolio. Scroll to the Reviews section on the homepage or visit the /review page for a dedicated review form. Reviews are stored in Firebase Firestore and visible to all visitors in real-time. Share the review link using the share button on the Reviews card.',
+    text: 'You can see and leave reviews for Julius on his portfolio.\n\n🔗 **Leave a review now:** [https://juliusdagana.com/review](https://juliusdagana.com/review)\n\nReviews are stored in Firebase Firestore and visible to all visitors in real-time. You can also scroll to the Reviews section on the homepage to see existing reviews.',
     tags: ['review', 'reviews', 'testimonial', 'testimonials', 'feedback', 'rating', 'rated', 'opinion', 'what do people say'],
     category: 'reviews',
   },
@@ -167,7 +188,7 @@ const KNOWLEDGE_CORPUS = [
   },
   {
     id: 'experience-1',
-    text: 'Julius experience timeline: 2024-Present: eWorld Lead Engineer (React Native + Express API). 2025-Present: Sonturk Supermarket ecosystem (Next.js + Laravel + PostgreSQL). 2026: AI Website Auditor Lead Developer (offline RAG platform), GGT Print POS Lead Engineer (solo). Client projects include ROREP, GeeksFlow, Church Management, justfreddiesgh, and more.',
+    text: 'Julius experience timeline: 2024-Present: eWorld Lead Engineer (React Native + Express API). 2025-Present: Sonturk Supermarket ecosystem (Next.js + Laravel + PostgreSQL). 2026: AI Website Auditor Lead Developer (offline RAG platform), GGT Print POS Lead Engineer (solo). Client projects include ROREP, GeeksFlow, Church Management, justfreddiesgh, bbluxury, and more.',
     tags: ['experience', 'career', 'job', 'work history', 'background', 'professional', 'how long', 'years', 'timeline', 'history'],
     category: 'experience',
   },
@@ -219,20 +240,21 @@ const KNOWLEDGE_CORPUS = [
   { id: 'skill-imagekit', text: 'ImageKit — Image Management. Media management with image optimization and transformations. Project: eWorld API.', tags: ['imagekit', 'image', 'media', 'optimization'], category: 'skill', level: 'Advanced' },
 
   // === PROJECTS (detailed) ===
-  { id: 'proj-auditor', text: 'AI Website Auditor — A production-grade offline AI website auditor with rule engine, RAG knowledge base, local LLM chatbot, feedback pipeline, and LoRA-ready training data. Tech: Python, LangChain, Flask, ChromaDB, Ollama, React, TypeScript, Tailwind CSS, Radix UI, Recharts. Features: 60+ rule checks, ChromaDB vector store with 12K+ vectors, Ollama for local LLM inference (no cloud API), RAG-powered knowledge retrieval, feedback pipeline, LoRA training data export, Recharts dashboards. Problem: Existing tools require expensive cloud APIs or lack customization. Result: Fully offline, production-ready AI auditor that learns from feedback. GitHub: Raglangchain.git', tags: ['auditor', 'ai website', 'rag', 'langchain', 'chromadb', 'ollama', 'offline', 'ai', 'llm', 'rule engine', 'flask', 'python', 'lora'], category: 'project' },
-  { id: 'proj-rorep', text: 'ROREP — A professional 22-page website for an environmental NGO focused on forest restoration and community development in Ghana. Tech: Next.js, React, TypeScript, Tailwind, Framer Motion, GSAP, Paystack, shadcn/ui. Features: 22 pages with engaging storytelling, Paystack donation integration (real-time GHS payments), Framer Motion & GSAP animations, impact statistics, focus areas, news, gallery, volunteer management, partner showcase. Problem: ROREP needed a professional digital presence to drive donations. Result: Polished NGO website that drives real donations. GitHub: NGO-fe.git', tags: ['rorep', 'ngo', 'donation', 'forest', 'environmental', 'ghana', 'nextjs', 'paystack', 'framer', 'gsap'], category: 'project' },
-  { id: 'proj-eworld', text: 'eWorld — Full-stack mobile booking platform with maps, live updates, and robust API backend. Client: React Native (Expo) with maps, gestures, TanStack Query, Socket.io, Jest/Maestro/Sentry, i18n, Google Sign-in. API: Express, MongoDB, Redis, JWT, security middleware (bcrypt), ImageKit, GitLab CI/CD, Sentry, Jest/Supertest, Docker, cron/email/SMS, Multer, Pino. Problem: Shop owners needed reliable bookings with live updates. Result: Reproducible mobile + API foundation with automated tests and observability. GitHub: Ewash-On-Back.git', tags: ['eworld', 'ewash', 'booking', 'mobile', 'react native', 'express', 'mongodb', 'redis', 'socketio', 'docker', 'jwt', 'bcrypt'], category: 'project' },
-  { id: 'proj-sonturk', text: 'Sonturk — Full-stack supermarket ecosystem for Sonturk University. Customer Next.js webapp for grocery ordering, admin dashboard with inventory and order management, Laravel API with PostgreSQL. Tech: Next.js, React, TypeScript, Tailwind, Laravel, PostgreSQL, shadcn/ui, Zustand, Sentry. Problem: University customers lacked unified grocery ordering platform. Result: Production-ready supermarket platform connecting customers, admins, and operations. GitHub: sonturk-webapp.git', tags: ['sonturk', 'supermarket', 'grocery', 'university', 'nextjs', 'laravel', 'postgresql', 'zustand'], category: 'project' },
-  { id: 'proj-geeksflow', text: 'GeeksFlow — Comprehensive project management system with dual React Native apps and Laravel API. Admin app: dashboard, customers, projects, tasks, payments, meetings. Customer app: project participation. Laravel API: workflow engine, notifications, PostgreSQL, comprehensive reporting. Tech: React Native, Expo, Laravel, PostgreSQL, Zustand, React Navigation, NativeWind, Socket.io. Problem: Organizations needed unified project management. Result: Full-featured ecosystem with admin/customer separation and real-time collaboration. GitHub: GeeksFlow-Api.git', tags: ['geeksflow', 'project management', 'workflow', 'task', 'react native', 'laravel', 'postgresql'], category: 'project' },
-  { id: 'proj-ggt', text: 'GGT Print POS — Full-featured print shop point-of-sale system. Next.js frontend with intuitive order management and payment flows, Laravel API backend for business logic. Tech: Next.js, React, TypeScript, Tailwind, Laravel, Axios. Features: Order management, job tracking, payment processing, customer history. Problem: Print shops needed modern POS without enterprise complexity. Result: Streamlined POS for print businesses. GitHub: ggt-print-pos-fe', tags: ['ggt', 'print', 'pos', 'point of sale', 'nextjs', 'laravel', 'order'], category: 'project' },
-  { id: 'proj-church', text: 'Church Management — Full-stack multi-app church platform. Four applications: public Next.js website, admin dashboard (members, attendance, finance, groups, roles, announcements, SMS broadcast, reports), member portal, Laravel API with Sanctum auth and DOMPDF. Tech: Next.js, React, TypeScript, Tailwind, Laravel, shadcn/ui, Axios, jsPDF, Sanctum. Problem: Churches needed unified platform without disjointed tools. Result: Comprehensive ecosystem connecting visitors, members, and administrators. GitHub: WTI-church-website.git', tags: ['church', 'church management', 'attendance', 'finance', 'worship', 'nextjs', 'laravel', 'sanctum', 'sms'], category: 'project' },
-  { id: 'proj-justfreddiesgh', text: 'justfreddiesgh — Modern restaurant website for Just Freddie\'s GH featuring menu showcases, online ordering, and seamless contact integration. Tech: React, Next.js, TypeScript, Tailwind, Framer Motion. Features: Menu showcases, online ordering system, contact integration, warm design aesthetic, smooth animations. Problem: Just Freddie\'s GH needed a professional online presence to showcase their menu and enable online ordering. Result: Polished restaurant website that drives online orders through an intuitive experience. Link: justfreddiesgh.com', tags: ['justfreddiesgh', 'just freddie', 'justfreddie', 'restaurant', 'food', 'ordering', 'nextjs', 'framer'], category: 'project' },
-  { id: 'proj-hydroflow', text: 'HydroFlow — High-performance water tracking intelligence system for optimizing hydration. Tech: React, Tailwind, Vite, Web API, GitLab, Firebase. Features: Weather-based hydration recommendations, daily goal synchronization, real-time tracking, smart insights. Problem: People needed intelligent hydration tracking that adapts to environment. Result: Smart water tracking that personalizes goals based on weather data.', tags: ['hydroflow', 'water', 'hydration', 'health', 'react', 'firebase', 'weather'], category: 'project' },
-  { id: 'proj-gradea', text: 'Grade-A — Comprehensive educational management system with admin dashboard. Tech: React, Tailwind, Vercel, GitLab. Features: Student tracking, assignment management, roadmap planning, admin dashboard, interactive data visualizations. Problem: Schools needed centralized system for managing students and academics. Result: Complete educational management platform.', tags: ['gradea', 'grade-a', 'education', 'student', 'school', 'academic', 'react'], category: 'project' },
-  { id: 'proj-healthe', text: 'Healthe — Health and wellness mobile application for tracking fitness and health metrics. Tech: React Native, Expo, TypeScript, NativeWind, React Navigation. Features: Fitness goal tracking, health metrics monitoring, lifestyle recommendations, mobile-first design. Problem: Users needed simple way to track health and fitness. Result: Mobile app for healthier lifestyle.', tags: ['healthe', 'health', 'wellness', 'fitness', 'medical', 'react native', 'expo'], category: 'project' },
-  { id: 'proj-easyprofile', text: 'EasyProfile — Advanced profile orchestration platform for seamless identity management. Tech: Next.js, Firebase, TypeScript, Framer Motion, GitLab, Cloudinary. Features: Dynamic user customization, high-tier UI/UX design, identity management, image optimization via Cloudinary, real-time data via Firebase. Problem: Users needed platform for seamless profile management. Result: Polished profile platform with excellent UI/UX.', tags: ['easyprofile', 'profile', 'identity', 'user', 'nextjs', 'firebase', 'cloudinary'], category: 'project' },
-  { id: 'proj-shopmart', text: 'ShopMart — Modern shopping web application with clean React interface. Tech: React, Vite, Tailwind, React Router. Features: Product browsing, cart management, seamless checkout flow, intuitive e-commerce experience. Problem: Users needed clean modern shopping experience. Result: Intuitive e-commerce app.', tags: ['shopmart', 'shop', 'ecommerce', 'shopping', 'store', 'react', 'cart'], category: 'project' },
-  { id: 'proj-student', text: 'SmartSkuul — Comprehensive school management dashboard with interactive data visualizations. Tech: React, Vite, Tailwind, Recharts, Zustand, Headless UI. Features: Student records, attendance tracking, assignment management, grading system, class scheduling, interactive charts with Recharts. Problem: Schools needed dashboard for managing student data. Result: Complete school management system with beautiful visualizations.', tags: ['student', 'student management', 'smartskuul', 'school', 'dashboard', 'academic', 'react', 'recharts'], category: 'project' },
+  { id: 'proj-auditor', text: 'AI Website Auditor — A production-grade offline AI website auditor with rule engine, RAG knowledge base, local LLM chatbot, feedback pipeline, and LoRA-ready training data.\n\n![AI Website Auditor](/RagLangchain.webp)\n\nTech: Python, LangChain, Flask, ChromaDB, Ollama, React, TypeScript, Tailwind CSS, Radix UI, Recharts. Features: 60+ rule checks, ChromaDB vector store with 12K+ vectors, Ollama for local LLM inference (no cloud API), RAG-powered knowledge retrieval, feedback pipeline, LoRA training data export, Recharts dashboards. Problem: Existing tools require expensive cloud APIs or lack customization. Result: Fully offline, production-ready AI auditor that learns from feedback. GitHub: Raglangchain.git', tags: ['auditor', 'ai website', 'rag', 'langchain', 'chromadb', 'ollama', 'offline', 'ai', 'llm', 'rule engine', 'flask', 'python', 'lora'], category: 'project' },
+  { id: 'proj-rorep', text: 'ROREP — A professional 22-page website for an environmental NGO focused on forest restoration and community development in Ghana.\n\n![ROREP](/ROREP.webp)\n\nTech: Next.js, React, TypeScript, Tailwind, Framer Motion, GSAP, Paystack, shadcn/ui. Features: 22 pages with engaging storytelling, Paystack donation integration (real-time GHS payments), Framer Motion & GSAP animations, impact statistics, focus areas, news, gallery, volunteer management, partner showcase. Problem: ROREP needed a professional digital presence to drive donations. Result: Polished NGO website that drives real donations. GitHub: NGO-fe.git', tags: ['rorep', 'ngo', 'donation', 'forest', 'environmental', 'ghana', 'nextjs', 'paystack', 'framer', 'gsap'], category: 'project' },
+  { id: 'proj-eworld', text: 'eWorld — Full-stack mobile booking platform with maps, live updates, and robust API backend.\n\n![eWorld](/eWorld.webp)\n\nClient: React Native (Expo) with maps, gestures, TanStack Query, Socket.io, Jest/Maestro/Sentry, i18n, Google Sign-in. API: Express, MongoDB, Redis, JWT, security middleware (bcrypt), ImageKit, GitLab CI/CD, Sentry, Jest/Supertest, Docker, cron/email/SMS, Multer, Pino. Problem: Shop owners needed reliable bookings with live updates. Result: Reproducible mobile + API foundation with automated tests and observability. GitHub: Ewash-On-Back.git', tags: ['eworld', 'ewash', 'booking', 'mobile', 'react native', 'express', 'mongodb', 'redis', 'socketio', 'docker', 'jwt', 'bcrypt'], category: 'project' },
+  { id: 'proj-sonturk', text: 'Sonturk — Full-stack supermarket ecosystem for Sonturk University. Customer Next.js webapp for grocery ordering, admin dashboard with inventory and order management, Laravel API with PostgreSQL.\n\n![Sonturk](/Sonturk.webp)\n\nTech: Next.js, React, TypeScript, Tailwind, Laravel, PostgreSQL, shadcn/ui, Zustand, Sentry. Problem: University customers lacked unified grocery ordering platform. Result: Production-ready supermarket platform connecting customers, admins, and operations. GitHub: sonturk-webapp.git', tags: ['sonturk', 'supermarket', 'grocery', 'university', 'nextjs', 'laravel', 'postgresql', 'zustand'], category: 'project' },
+  { id: 'proj-geeksflow', text: 'GeeksFlow — Comprehensive project management system with dual React Native apps and Laravel API.\n\n![GeeksFlow](/GeeksFlow.webp)\n\nAdmin app: dashboard, customers, projects, tasks, payments, meetings. Customer app: project participation. Laravel API: workflow engine, notifications, PostgreSQL, comprehensive reporting. Tech: React Native, Expo, Laravel, PostgreSQL, Zustand, React Navigation, NativeWind, Socket.io. Problem: Organizations needed unified project management. Result: Full-featured ecosystem with admin/customer separation and real-time collaboration. GitHub: GeeksFlow-Api.git', tags: ['geeksflow', 'project management', 'workflow', 'task', 'react native', 'laravel', 'postgresql'], category: 'project' },
+  { id: 'proj-ggt', text: 'GGT Print POS — Full-featured print shop point-of-sale system.\n\n![GGT Print POS](/GGT_Print.webp)\n\nNext.js frontend with intuitive order management and payment flows, Laravel API backend for business logic. Tech: Next.js, React, TypeScript, Tailwind, Laravel, Axios. Features: Order management, job tracking, payment processing, customer history. Problem: Print shops needed modern POS without enterprise complexity. Result: Streamlined POS for print businesses. GitHub: ggt-print-pos-fe', tags: ['ggt', 'print', 'pos', 'point of sale', 'nextjs', 'laravel', 'order'], category: 'project' },
+  { id: 'proj-church', text: 'Church Management — Full-stack multi-app church platform.\n\n![Church Management](/Church.webp)\n\nFour applications: public Next.js website, admin dashboard (members, attendance, finance, groups, roles, announcements, SMS broadcast, reports), member portal, Laravel API with Sanctum auth and DOMPDF. Tech: Next.js, React, TypeScript, Tailwind, Laravel, shadcn/ui, Axios, jsPDF, Sanctum. Problem: Churches needed unified platform without disjointed tools. Result: Comprehensive ecosystem connecting visitors, members, and administrators. GitHub: WTI-church-website.git', tags: ['church', 'church management', 'attendance', 'finance', 'worship', 'nextjs', 'laravel', 'sanctum', 'sms'], category: 'project' },
+  { id: 'proj-justfreddiesgh', text: 'justfreddiesgh — Modern restaurant website for Just Freddie\'s GH featuring menu showcases, online ordering, and seamless contact integration.\n\n![justfreddiesgh](/justfreddiesgh.png)\n\nTech: React, Next.js, TypeScript, Tailwind, Framer Motion. Features: Menu showcases, online ordering system, contact integration, warm design aesthetic, smooth animations. Problem: Just Freddie\'s GH needed a professional online presence to showcase their menu and enable online ordering. Result: Polished restaurant website that drives online orders through an intuitive experience. Link: justfreddiesgh.com', tags: ['justfreddiesgh', 'just freddie', 'justfreddie', 'restaurant', 'food', 'ordering', 'nextjs', 'framer'], category: 'project' },
+    { id: 'proj-bbluxury', text: 'BBLuxurySuites — Luxury hotel booking website featuring room showcases, online reservations, gallery, and contact integration for a premium hospitality experience.\n\n![BBLuxurySuites](/BBLuxurySuites.webp)\n\nTech: React, Next.js, TypeScript, Tailwind, Framer Motion. Features: Room showcases, online reservation system, image gallery, contact integration, luxury design aesthetic, smooth animations. Problem: BBLuxurySuites needed a professional online presence to showcase their luxury accommodations and enable online bookings. Result: Polished luxury hotel website that drives online bookings through an intuitive reservation experience. Link: bbluxurysuites.com', tags: ['bbluxury', 'bb luxury', 'hotel', 'booking', 'luxury', 'hospitality', 'nextjs', 'framer'], category: 'project' },
+  { id: 'proj-hydroflow', text: 'HydroFlow — High-performance water tracking intelligence system for optimizing hydration.\n\n![HydroFlow](/AquqTrack.webp)\n\nTech: React, Tailwind, Vite, Web API, GitLab, Firebase. Features: Weather-based hydration recommendations, daily goal synchronization, real-time tracking, smart insights. Problem: People needed intelligent hydration tracking that adapts to environment. Result: Smart water tracking that personalizes goals based on weather data.', tags: ['hydroflow', 'water', 'hydration', 'health', 'react', 'firebase', 'weather'], category: 'project' },
+  { id: 'proj-gradea', text: 'Grade-A — Comprehensive educational management system with admin dashboard.\n\n![Grade-A](/Grade.webp)\n\nTech: React, Tailwind, Vercel, GitLab. Features: Student tracking, assignment management, roadmap planning, admin dashboard, interactive data visualizations. Problem: Schools needed centralized system for managing students and academics. Result: Complete educational management platform.', tags: ['gradea', 'grade-a', 'education', 'student', 'school', 'academic', 'react'], category: 'project' },
+  { id: 'proj-healthe', text: 'Healthe — Health and wellness mobile application for tracking fitness and health metrics.\n\n![Healthe](/Healthe.webp)\n\nTech: React Native, Expo, TypeScript, NativeWind, React Navigation. Features: Fitness goal tracking, health metrics monitoring, lifestyle recommendations, mobile-first design. Problem: Users needed simple way to track health and fitness. Result: Mobile app for healthier lifestyle.', tags: ['healthe', 'health', 'wellness', 'fitness', 'medical', 'react native', 'expo'], category: 'project' },
+  { id: 'proj-easyprofile', text: 'EasyProfile — Advanced profile orchestration platform for seamless identity management.\n\n![EasyProfile](/EassyP.webp)\n\nTech: Next.js, Firebase, TypeScript, Framer Motion, GitLab, Cloudinary. Features: Dynamic user customization, high-tier UI/UX design, identity management, image optimization via Cloudinary, real-time data via Firebase. Problem: Users needed platform for seamless profile management. Result: Polished profile platform with excellent UI/UX.', tags: ['easyprofile', 'profile', 'identity', 'user', 'nextjs', 'firebase', 'cloudinary'], category: 'project' },
+  { id: 'proj-shopmart', text: 'ShopMart — Modern shopping web application with clean React interface.\n\n![ShopMart](/ShopMart.webp)\n\nTech: React, Vite, Tailwind, React Router. Features: Product browsing, cart management, seamless checkout flow, intuitive e-commerce experience. Problem: Users needed clean modern shopping experience. Result: Intuitive e-commerce app.', tags: ['shopmart', 'shop', 'ecommerce', 'shopping', 'store', 'react', 'cart'], category: 'project' },
+  { id: 'proj-student', text: 'SmartSkuul — Comprehensive school management dashboard with interactive data visualizations.\n\n![SmartSkuul](/Student-Mgmt.webp)\n\nTech: React, Vite, Tailwind, Recharts, Zustand, Headless UI. Features: Student records, attendance tracking, assignment management, grading system, class scheduling, interactive charts with Recharts. Problem: Schools needed dashboard for managing student data. Result: Complete school management system with beautiful visualizations.', tags: ['student', 'student management', 'smartskuul', 'school', 'dashboard', 'academic', 'react', 'recharts'], category: 'project' },
 
   // === TOPIC CLUSTERS ===
   { id: 'topic-ai', text: 'Julius specializes in AI engineering: LangChain for LLM orchestration and RAG pipelines, ChromaDB for vector databases (12K+ vectors), Ollama for local offline LLM inference, Flask for Python AI backends, and LoRA fine-tuning. His flagship AI project is the AI Website Auditor — a fully offline RAG-powered analysis platform with 60+ rule checks.', tags: ['ai', 'artificial intelligence', 'machine learning', 'ml', 'llm', 'rag', 'langchain', 'chromadb', 'ollama', 'neural', 'model', 'fine tuning', 'lora'], category: 'topic' },
@@ -376,218 +398,167 @@ function searchQuery(query, index, corpus, topN = 8) {
   return results;
 }
 
-// ---- DIRECT INTENT DETECTION ----
-// Catches specific, common questions and returns a direct, concise answer
-// IMPORTANT: Order matters! More specific intents must come BEFORE general ones.
+// ---- SMART INTENT DETECTION ----
+// Handles common query patterns with conversational, context-aware responses
+// Uses fuzzy matching to handle typos and natural language variations
 function detectDirectIntent(query, results) {
   const q = normalizeText(query);
   const tokens = tokenizeAndExpand(query);
 
-  // GREETING — only match pure greetings, not sentences that happen to contain "hi" inside another word
+  // Helper: fuzzy match - handles typos like "wich" -> "which", "recomend" -> "recommend"
+  const fuzzyMatch = (text, pattern) => {
+    const normalized = text.toLowerCase().replace(/[^a-z]/g, '');
+    const pat = pattern.toLowerCase().replace(/[^a-z]/g, '');
+    // Exact match after normalization
+    if (normalized.includes(pat)) return true;
+    // Fuzzy: allow 1-2 character differences for short words
+    if (pat.length > 4) {
+      for (let i = 0; i <= normalized.length - pat.length; i++) {
+        const substr = normalized.substring(i, i + pat.length);
+        let diffs = 0;
+        for (let j = 0; j < pat.length; j++) {
+          if (substr[j] !== pat[j]) diffs++;
+          if (diffs > 2) break;
+        }
+        if (diffs <= 2) return true;
+      }
+    }
+    return false;
+  };
+
+  // GREETING
   const greetingPatterns = ['^hello', '^hi', '^hey', '^greetings', '^howdy', '^sup', '^whats up', '^yo', '^how are you'];
   if (greetingPatterns.some(g => new RegExp(g).test(q)) || q === 'hi' || q === 'hello' || q === 'hey') {
-    return "Hello! I'm Julius's AI Portfolio Assistant.\n\nI can tell you about:\n• His **skills** and tech stack (37+ technologies)\n• His **projects** and what he's built (20+ projects)\n• His **experience** and career\n• How to **contact** him\n• His **reviews** and testimonials\n\nWhat would you like to know?";
+    return "Hello! I'm Julius's AI Portfolio Assistant. 🚀\n\nI can tell you about his **skills** (37+ technologies), **projects** (20+ built), **experience**, how to **contact** him, and his **reviews**.\n\nWhat would you like to know?";
   }
 
   // GOODBYE
   if (['bye', 'goodbye', 'see you', 'later', 'cya', 'gotta go', 'farewell'].some(g => q.includes(g))) {
-    return "Goodbye! Feel free to come back anytime you have questions about Julius's work. Have a great day!";
+    return "Goodbye! Feel free to come back anytime you have questions about Julius's work. Have a great day! 👋";
   }
 
-  // THANKS — only match if the query is SHORT and primarily a thank-you, not a question containing "thank"
+  // THANKS
   if ((q === 'thank you' || q === 'thanks' || q === 'thankyou' || q === 'thx' || q === 'ty' || q === 'cheers' || q === 'appreciate it' || q === 'appreciated') && q.length < 30) {
-    return "You're welcome! I'm glad I could help. Feel free to ask anything else about Julius's portfolio!";
+    return "You're welcome! I'm glad I could help. Feel free to ask anything else about Julius's portfolio! 😊";
   }
 
   // JOKE
   if (q.includes('joke') || q.includes('funny') || q.includes('laugh') || q.includes('humor')) {
-    return "Here's a dev joke for you!\n\nWhy do programmers prefer dark mode?\n\nBecause light attracts bugs!";
+    return "Here's a dev joke for you!\n\nWhy do programmers prefer dark mode?\n\nBecause light attracts bugs! 🐛";
   }
 
-  // RECOMMEND / BEST PROJECT
-  if (q.includes('recommend') || q.includes('best project') || q.includes('top project') || q.includes('suggestion') || q.includes('suggest') || (q.includes('one') && (q.includes('project') || q.includes('pick')))) {
-    return "I'd recommend the **AI Website Auditor** — it's Julius's most impressive project. It's a fully offline AI platform that audits websites using 60+ rule checks, a RAG knowledge base with 12K+ vectors, and a local LLM chatbot (no cloud API needed). Tech: Python, LangChain, Flask, ChromaDB, Ollama, React, TypeScript.\n\nIt shows his full-stack skills, AI expertise, and ability to build production-grade systems from scratch.";
+  // IDENTITY - "who are you", "what are you", "what is this"
+  if (fuzzyMatch(q, 'who are you') || fuzzyMatch(q, 'what are you') || fuzzyMatch(q, 'what is this') ||
+      (tokens.has('who') && (tokens.has('you') || tokens.has('are'))) ||
+      (tokens.has('what') && tokens.has('is') && tokens.has('bot')) ||
+      (tokens.has('what') && tokens.has('is') && tokens.has('assistant'))) {
+    return "I'm Julius Dagana's AI Portfolio Assistant! 🤖\n\nI'm trained on all of Julius's project data, skills, experience, and contact information. Think of me as a smart guide to his portfolio — I can tell you about his work, recommend projects, explain his tech stack, or help you get in touch with him.\n\nWhat would you like to know?";
   }
 
-  // CV / RESUME — before CONTACT since "download cv" might contain "can"
-  if (q.includes('cv') || q.includes('resume') || (q.includes('download') && (q.includes('cv') || q.includes('resume')))) {
-    return "You can download Julius's CV as a PDF. On the About page click \"Download Full-Stack CV\", on the Contact page click \"Capture Full-Stack CV\", or on the Home page scroll down and click the CV button. The file is named Julius_Dagana_Full_Stack_Resume.pdf.";
+  // CAPABILITIES - "what can you do", "help me", "what do you know"
+  if (fuzzyMatch(q, 'what can you do') || fuzzyMatch(q, 'what do you know') || fuzzyMatch(q, 'help me') ||
+      fuzzyMatch(q, 'what can i ask') || fuzzyMatch(q, 'how can i use you') ||
+      (tokens.has('what') && tokens.has('can') && tokens.has('do')) ||
+      (tokens.has('what') && tokens.has('kind') && tokens.has('question'))) {
+    return "Here's what I can help you with:\n\n🔹 **About Julius** — His background, skills, and experience\n🔹 **Projects** — Details about his 20+ projects with images\n🔹 **Tech Stack** — 37+ technologies he's mastered\n🔹 **Recommendations** — I can suggest projects based on your needs\n🔹 **Contact** — How to reach him for work or collaboration\n🔹 **Reviews** — Leave feedback or see what others say\n\nTry asking:\n• \"What projects has he built?\"\n• \"Recommend a project\"\n• \"Tell me about his AI experience\"\n• \"How can I contact him?\"";
   }
 
-  // CONTACT
-  if (q.includes('contact') || q.includes('reach') || q.includes('email') || q.includes('get in touch') || q.includes('connect with') || q.includes('talk to')) {
-    return "Contact Julius:\n\n**Email:** juliusdagana@gmail.com\n**LinkedIn:** linkedin.com/in/juliusdagana\n**GitHub:** github.com/Julius-git-coder\n\nHe's available for full-time positions, freelance projects, and consulting. You can also use the contact form on his website.";
+  // RECOMMEND - "recommend project", "which project", "best project", "show me something"
+  if (fuzzyMatch(q, 'recommend') || fuzzyMatch(q, 'which project') || fuzzyMatch(q, 'best project') ||
+      fuzzyMatch(q, 'show me') || fuzzyMatch(q, 'suggest') || fuzzyMatch(q, 'what should i see') ||
+      (tokens.has('recommend') && (tokens.has('project') || tokens.has('one'))) ||
+      (tokens.has('which') && tokens.has('project')) ||
+      (tokens.has('best') && tokens.has('project'))) {
+    return "Based on Julius's portfolio, here are my top recommendations:\n\n🥇 **AI Website Auditor** — His flagship AI project\n![AI Website Auditor](/RagLangchain.webp)\nA fully offline AI platform with RAG, LangChain, and local LLM. Perfect if you're interested in AI/ML.\n\n🥈 **ROREP** — Professional NGO website\n![ROREP](/ROREP.webp)\n22-page site with donations, animations, and storytelling. Great example of his frontend skills.\n\n🥉 **eWorld** — Full-stack mobile booking app\n![eWorld](/eWorld.webp)\nReact Native + Express API with real-time updates. Shows his full-stack mobile expertise.\n\nWhat type of project interests you most? I can give more specific recommendations!";
   }
 
-  // WHY HIRE / STRENGTHS — before AVAILABLE since "hire" is in both
-  if (q.includes('why should') || q.includes('stand out') || q.includes('strengths') || q.includes('unique') || q.includes('differentiate')) {
-    return "Julius stands out because he combines full-stack expertise with AI engineering. He's built 20+ production projects across 37+ technologies, worked with 10+ clients worldwide, and delivered complex systems like an offline AI RAG platform. His strengths include rapid delivery, clean code, and the ability to handle entire projects from concept to deployment independently.";
+  // PICTURE/IMAGE - "give me a picture", "show me an image", "show me something"
+  if (fuzzyMatch(q, 'give me a picture') || fuzzyMatch(q, 'show me a picture') || fuzzyMatch(q, 'show me an image') ||
+      fuzzyMatch(q, 'show me something') || fuzzyMatch(q, 'show me a project') ||
+      (tokens.has('picture') && (tokens.has('give') || tokens.has('show'))) ||
+      (tokens.has('image') && (tokens.has('give') || tokens.has('show'))) ||
+      (tokens.has('show') && tokens.has('me') && (tokens.has('picture') || tokens.has('image') || tokens.has('photo')))) {
+    return "Here are some of Julius's projects:\n\n🤖 **AI Website Auditor**\n![AI Website Auditor](/RagLangchain.webp)\nOffline AI platform with RAG and local LLM\n\n🌍 **ROREP NGO**\n![ROREP](/ROREP.webp)\nProfessional 22-page NGO website with donations\n\n📱 **eWorld**\n![eWorld](/eWorld.webp)\nFull-stack mobile booking platform\n\n🛒 **Sonturk**\n![Sonturk](/Sonturk.webp)\nSupermarket ecosystem for university\n\nWant to see more details about any of these?";
   }
 
-  // AVAILABLE / HIRING — expanded for HR recruiter questions
-  if (q.includes('available') || q.includes('hire') || q.includes('freelance') || q.includes('open to') || q.includes('looking for') ||
-    q.includes('contract basis') || q.includes('part-time') || q.includes('consulting') || q.includes('notice period') ||
-    q.includes('multiple projects') || q.includes('long-term') || q.includes('work schedule') || q.includes('commit to') ||
-    q.includes('currently employed') || q.includes('start a new') || q.includes('quickly can') || q.includes('when can')) {
-    return "Yes, Julius is available! He's open to full-time positions, freelance projects, collaborations, and consulting. He can work on contract or full-time basis. Reach him at juliusdagana@gmail.com or through LinkedIn: linkedin.com/in/juliusdagana.";
+  // REVIEW LINK - "give me link", "clickable link", "review link", "how to review"
+  if (fuzzyMatch(q, 'give me link') || fuzzyMatch(q, 'clickable link') || fuzzyMatch(q, 'review link') ||
+      fuzzyMatch(q, 'link to review') || fuzzyMatch(q, 'access the review') ||
+      (tokens.has('link') && tokens.has('review')) ||
+      (tokens.has('link') && tokens.has('click')) ||
+      (tokens.has('give') && tokens.has('link')) ||
+      (tokens.has('url') && tokens.has('review'))) {
+    return "You can leave a review for Julius here:\n\n🔗 **Leave a review now:** [https://juliusdagana.com/review](https://juliusdagana.com/review)\n\nReviews are stored in Firebase and visible to all visitors in real-time. You can also see existing reviews on the homepage.";
   }
 
-  // GITHUB / SOURCE CODE
-  if (q.includes('github') || q.includes('source code') || q.includes('repo') || q.includes('repository') || q.includes('find julius projects')) {
-    return "Julius's GitHub: github.com/Julius-git-coder\n\nNotable repos: Raglangchain (AI Website Auditor), NGO-fe (ROREP), Ewash-On-Back (eWorld), hydroFlow, Grade-A, Healthe, EasyProfile, GeeksFlow-Api, WTI-church-website, shortmart-main.";
+  // CONTACT - "how to contact", "email", "reach him", "hire him"
+  if (fuzzyMatch(q, 'how to contact') || fuzzyMatch(q, 'how can i contact') || fuzzyMatch(q, 'reach him') ||
+      fuzzyMatch(q, 'hire him') || fuzzyMatch(q, 'get in touch') ||
+      (tokens.has('contact') && (tokens.has('how') || tokens.has('can'))) ||
+      (tokens.has('email') && (tokens.has('give') || tokens.has('what'))) ||
+      (tokens.has('reach') && tokens.has('him'))) {
+    return "Here's how you can reach Julius:\n\n📧 **Email:** juliusdagana@gmail.com\n💼 **LinkedIn:** [linkedin.com/in/juliusdagana](https://linkedin.com/in/juliusdagana)\n🐙 **GitHub:** [github.com/Julius-git-coder](https://github.com/Julius-git-coder)\n\nHe's available for full-time positions, freelance projects, and consulting. Feel free to reach out!";
   }
 
-  // WHERE IS HE FROM / LOCATION — expanded for HR recruiter questions
-  if ((q.includes('where') && (q.includes('from') || q.includes('live') || q.includes('based'))) || q.includes('location') || q.includes('country') || q.includes('ghana') ||
-    q.includes('time zone') || q.includes('remote') || q.includes('relocate') || q.includes('travel') ||
-    q.includes('home office') || q.includes('work environment') || q.includes('us-based') ||
-    q.includes('international collaboration') || q.includes('different time zones') || q.includes('remote communication') ||
-    q.includes('remote work') || q.includes('on-site') || q.includes('hybrid')) {
-    return "Julius is based in Ghana. He works remotely and collaborates with clients and teams worldwide. He is comfortable working across different time zones and has experience with international collaboration.";
+  // ABOUT JULIUS - "tell me about him", "who is julius", "about julius"
+  if (fuzzyMatch(q, 'tell me about him') || fuzzyMatch(q, 'who is julius') || fuzzyMatch(q, 'about julius') ||
+      fuzzyMatch(q, 'tell me about julius') || fuzzyMatch(q, 'background') ||
+      (tokens.has('tell') && tokens.has('about') && (tokens.has('him') || tokens.has('julius'))) ||
+      (tokens.has('who') && tokens.has('is') && tokens.has('julius'))) {
+    return "Julius Dagana is a Full-Stack Software Engineer based in Ghana 🇬🇭.\n\n**Quick Stats:**\n• 🚀 20+ projects built\n• 🛠️ 37+ technologies mastered\n• 👥 10+ satisfied clients\n• 📝 200,000+ lines of code written\n• 💼 1+ years professional experience\n\n**Core Stack:** React, Next.js, TypeScript, Node.js, Python, Laravel, and AI engineering (LangChain, ChromaDB, Ollama).\n\nHe builds everything from concept to deployment — web apps, mobile apps, AI platforms, and more. Want to know about a specific area of his work?";
   }
 
-  // WHAT DOES HE DO — be very specific to avoid catching unrelated questions
-  // Must NOT match: "what do people say", "what does Julius know", "how does Julius handle", etc.
-  const isWhatDoesHeDo = (q.includes('what') && (q.includes('do') || q.includes('does')) && (q.includes('he') || q.includes('julius') || q.includes('does he') || q.includes('do you')) &&
-    !q.includes('know') && !q.includes('say') && !q.includes('handle') && !q.includes('approach') && !q.includes('use') && !q.includes('built') && !q.includes('charge') && !q.includes('accept')) ||
-    (q.includes('specialize') && !q.includes('specialization')) ||
-    q.includes('specialty') ||
-    q.includes('work as') ||
-    (q.includes('job') && (q.includes('what') || q.includes('role') || q.includes('title'))) ||
-    (q.includes('role') && (q.includes('what') || q.includes('title')));
-  if (isWhatDoesHeDo) {
-    return "Julius is a Full-Stack Software Engineer. He builds web apps with React and Next.js, mobile apps with React Native and Flutter, AI tools with LangChain and ChromaDB, and backend APIs with Node.js and Laravel. He handles the full lifecycle from concept to deployment.";
+  // SKILLS OVERVIEW - "what skills", "tech stack", "technologies", "what does he know"
+  if (fuzzyMatch(q, 'what skills') || fuzzyMatch(q, 'tech stack') || fuzzyMatch(q, 'technologies') ||
+      fuzzyMatch(q, 'what does he know') || fuzzyMatch(q, 'what can he do') ||
+      (tokens.has('what') && tokens.has('skills')) ||
+      (tokens.has('tech') && tokens.has('stack')) ||
+      (tokens.has('what') && tokens.has('technologies'))) {
+    return "Julius has mastered **37+ technologies** across multiple domains:\n\n**Frontend:** React, Next.js, TypeScript, Tailwind CSS, Framer Motion, GSAP, shadcn/ui\n**Backend:** Node.js, Express, Python, Flask, Laravel, PHP\n**Mobile:** React Native, Flutter, Dart, Expo\n**AI/ML:** LangChain, ChromaDB, Ollama, LoRA fine-tuning\n**Databases:** MongoDB, PostgreSQL, MySQL, Redis, SQLite, Firebase\n**DevOps:** Docker, GitLab CI/CD, Vercel, Netlify, Render, Sentry\n\nHe's an Expert in 22+ tools and Advanced in 10+ more. Want details about a specific technology?";
   }
 
-  // HOW MANY / HOW MUCH — before WHAT_DOES
-  if (q.includes('how many') || q.includes('how much') || q.includes('count') || q.includes('number') || q.includes('total') || q.includes('stats')) {
-    return "Julius has built **20+ projects**, mastered **37+ technologies**, worked with **10+ satisfied clients**, has **1+ years** of professional experience, and written **200,000+ lines of code**. He has 22+ tools at Expert level and 10+ at Advanced level.";
+  // EXPERIENCE - "work experience", "career", "job history"
+  if (fuzzyMatch(q, 'work experience') || fuzzyMatch(q, 'career') || fuzzyMatch(q, 'job history') ||
+      fuzzyMatch(q, 'professional experience') ||
+      (tokens.has('experience') && (tokens.has('work') || tokens.has('professional'))) ||
+      (tokens.has('career') && tokens.has('history'))) {
+    return "Julius's experience timeline:\n\n**2024-Present:** eWorld Lead Engineer\nBuilt full-stack mobile booking platform with React Native + Express API\n\n**2025-Present:** Sonturk Supermarket ecosystem\nNext.js + Laravel + PostgreSQL for university grocery ordering\n\n**2026:** AI Website Auditor Lead Developer\nOffline RAG platform with LangChain, ChromaDB, and Ollama\n\n**Client Work:** ROREP, GeeksFlow, Church Management, justfreddiesgh, bbluxury, and more\n\nHe's worked with clients worldwide and delivered projects across healthcare, education, e-commerce, AI, and more.";
   }
 
-  // EDUCATION — before WHAT_DOES
-  if (q.includes('education') || q.includes('study') || q.includes('degree') || q.includes('university') || q.includes('college') || q.includes('certification') || q.includes('certified') || q.includes('bootcamp') || q.includes('self-taught') || q.includes('learn to code') || q.includes('where did') || q.includes('how did') || q.includes('formal training') || q.includes('courses') || q.includes('online platforms') || q.includes('learning approach') || q.includes('open source') || q.includes('stay updated')) {
-    return "Julius is a continuous learner who expands his skills through hands-on project development (20+ projects), online courses and documentation, and open-source contributions. His certifications and skills cover Full-Stack Web Development, Mobile App Development, AI/ML Engineering, and DevOps & Cloud Deployment.";
+  // PROJECTS LIST - "what projects", "list projects", "all projects"
+  if (fuzzyMatch(q, 'what projects') || fuzzyMatch(q, 'list projects') || fuzzyMatch(q, 'all projects') ||
+      fuzzyMatch(q, 'projects has he built') || fuzzyMatch(q, 'what has he built') ||
+      (tokens.has('what') && tokens.has('projects')) ||
+      (tokens.has('list') && tokens.has('projects')) ||
+      (tokens.has('built') && tokens.has('what'))) {
+    return "Julius has built **20+ projects** across many domains. Here are the highlights:\n\n🤖 **AI:** AI Website Auditor (offline RAG platform)\n🌍 **NGO:** ROREP (donation website)\n📱 **Mobile:** eWorld (booking app), Healthe (wellness)\n🛒 **E-commerce:** Sonturk (supermarket), ShopMart\n🏢 **Business:** GeeksFlow (project management), GGT Print POS\n⛪ **Community:** Church Management platform\n🍔 **Restaurant:** justfreddiesgh\n🏨 **Hospitality:** BBLuxurySuites\n💧 **Health:** HydroFlow (water tracking)\n🎓 **Education:** Grade-A, SmartSkuul\n\nWant details about any specific project?";
   }
 
-  // MOTIVATION / WEAKNESSES / FUTURE GOALS
-  if (q.includes('motivat') || q.includes('weakness') || q.includes('5 years') || q.includes('future') || q.includes('learning next') || q.includes('career goals')) {
-    return "Julius is motivated by building impactful products that solve real problems. He enjoys working with cutting-edge technologies like AI and machine learning, and takes pride in delivering production-ready applications. He is continuously learning and expanding his skill set.";
+  // AI/ML - "ai experience", "machine learning", "artificial intelligence"
+  if (fuzzyMatch(q, 'ai experience') || fuzzyMatch(q, 'machine learning') || fuzzyMatch(q, 'artificial intelligence') ||
+      (tokens.has('ai') && tokens.has('experience')) ||
+      (tokens.has('machine') && tokens.has('learning')) ||
+      (tokens.has('artificial') && tokens.has('intelligence'))) {
+    return "Julius specializes in AI engineering! 🤖\n\n**AI Projects:**\n• **AI Website Auditor** — His flagship AI project. Fully offline RAG platform with 60+ rule checks, 12K+ vector embeddings, and local LLM inference.\n\n**AI Tech Stack:**\n• **LangChain** — LLM orchestration and RAG pipelines\n• **ChromaDB** — Vector database for semantic search\n• **Ollama** — Local offline LLM inference (no cloud API needed)\n• **Flask** — Python AI backends\n• **LoRA** — Fine-tuning ready\n\nHe builds AI that works offline, which is rare and valuable. Want to see the AI Website Auditor in action?";
   }
 
-  // SALARY / RATE — before WHAT_DOES
-  if (q.includes('salary') || q.includes('rate') || q.includes('compensation') || q.includes('budget') || q.includes('price') || q.includes('pricing') || q.includes('charge') || q.includes('negotiable') || q.includes('discount') || q.includes('hourly') || q.includes('payment methods') || q.includes('payment terms')) {
-    return "For salary and rate inquiries, please contact Julius directly at juliusdagana@gmail.com or through LinkedIn: linkedin.com/in/juliusdagana. He is open to discussing compensation based on the project scope, role, and requirements.";
+  // MOBILE - "mobile apps", "mobile development", "ios", "android"
+  if (fuzzyMatch(q, 'mobile apps') || fuzzyMatch(q, 'mobile development') ||
+      (tokens.has('mobile') && (tokens.has('app') || tokens.has('development'))) ||
+      (tokens.has('ios') && tokens.has('android'))) {
+    return "Julius is an Expert in cross-platform mobile development! 📱\n\n**Mobile Projects:**\n• **eWorld** — React Native booking app with maps, real-time updates\n• **Healthe** — Health & wellness tracking app\n• **GeeksFlow** — Admin + customer project management apps\n\n**Mobile Tech Stack:**\n• **React Native** (Expert) — Cross-platform with React\n• **Flutter & Dart** (Expert) — High-performance apps\n• **Expo** (Expert) — Fast development with OTA updates\n\nHis apps work on both iOS and Android. Want details about a specific mobile project?";
   }
 
-  // EXPERIENCE / CAREER — expanded to catch more HR recruiter patterns
-  if (q.includes('experience') || q.includes('career') || q.includes('work history') || q.includes('timeline') || q.includes('years') ||
-    q.includes('how long') || q.includes('track record') || q.includes('professional background') ||
-    q.includes('employment history') || q.includes('last position') || q.includes('led a team') ||
-    q.includes('lead developer') || q.includes('managed a team') || q.includes('team environment') ||
-    q.includes('industries') || q.includes('sectors') || q.includes('companies') ||
-    q.includes('international clients') || q.includes('enterprise projects') || q.includes('startup projects') ||
-    q.includes('delivered projects') || q.includes('coding') || q.includes('start his career') ||
-    q.includes('level of experience') || q.includes('junior') || q.includes('senior')) {
-    return "Julius's experience:\n\n**2024-Present:** eWorld Lead Engineer (React Native + Express API)\n**2025-Present:** Sonturk Supermarket ecosystem (Next.js + Laravel + PostgreSQL)\n**2026:** AI Website Auditor Lead Developer, GGT Print POS Lead Engineer\n\nClient projects include ROREP, GeeksFlow, Church Management, justfreddiesgh, and more.\n\nHe has 1+ years of professional experience, worked with 10+ clients worldwide, and has served as Lead Engineer on multiple projects.";
-  }
-
-  // WORK STYLE / TEAM / TECHNICAL — catch HR-specific patterns before WHAT_DOES
-  if (q.includes('work style') || q.includes('workflow') || q.includes('agile') || q.includes('clean code') || q.includes('code review') ||
-    q.includes('version control') || q.includes('coding style') || q.includes('technical debt') || q.includes('best practices') ||
-    q.includes('deployment process') || q.includes('handle bugs') || q.includes('handle deadlines') || q.includes('document his code') ||
-    q.includes('approach to testing') || q.includes('approach to code quality') || q.includes('approach to problem') ||
-    q.includes('communication style') || q.includes('collaborate with teams') || q.includes('project management tools') ||
-    q.includes('handle feedback') || q.includes('write unit tests')) {
-    return null; // Let RAG find hr-workstyle
-  }
-  if (q.includes('team') || q.includes('collaboration') || q.includes('stakeholder') || q.includes('mentor') || q.includes('leadership') ||
-    q.includes('conflict') || q.includes('independent') || q.includes('standup') || q.includes('report progress') ||
-    q.includes('client feedback') || q.includes('non-technical') || q.includes('collaboration tools') || q.includes('teamwork')) {
-    return null; // Let RAG find hr-teamwork
-  }
-  if (q.includes('security') || q.includes('performance optimization') || q.includes('microservices') || q.includes('cloud architecture') ||
-    q.includes('api versioning') || q.includes('error handling') || q.includes('load balancing') || q.includes('data backup') ||
-    q.includes('caching') || q.includes('scalability') || q.includes('accessibility') || q.includes('database migration') ||
-    q.includes('approach to performance') || q.includes('approach to error') || q.includes('approach to scalability') ||
-    q.includes('handle security') || q.includes('handle database') || q.includes('handle api') ||
-    q.includes('experience with ci') || q.includes('experience with monitoring')) {
-    return null; // Let RAG find hr-technical
-  }
-
-  // REVIEWS / REFERENCES — before WHAT_DOES to catch "what do people say"
-  if (q.includes('review') || q.includes('testimonial') || q.includes('feedback') || q.includes('rating') || q.includes('references') || q.includes('what do people say') || q.includes('what people say')) {
-    return "You can see and leave reviews on his portfolio. Scroll to the Reviews section on the homepage or visit the /review page for a dedicated review form. Reviews are stored in Firebase and visible to all visitors in real-time.";
-  }
-
-  // WEBSITE / THIS SITE / PORTFOLIO / LINKEDIN
-  if (q.includes('linkedin profile') || q.includes('linkedin')) {
-    return "Julius's LinkedIn: linkedin.com/in/juliusdagana. You can connect with him there for professional networking and updates.";
-  }
-  if (((q.includes('this site') || q.includes('this website') || q.includes('this portfolio')) && (q.includes('built') || q.includes('made') || q.includes('how') || q.includes('tech'))) ||
-    (q.includes('portfolio website') && (q.includes('have') || q.includes('does')))) {
-    return "This portfolio is built with React + Vite, Tailwind CSS, Framer Motion for animations, Firebase Firestore for reviews, and React Router for navigation. It features smooth page transitions, animated robot assistant, real-time reviews, and optimized performance with WebP images.";
-  }
-
-  // SPECIFIC PROJECT DETECTION — "tell me about [project name]" or "has he built [type]"
-  const projectNames = ['rorep', 'eworld', 'ewash', 'sonturk', 'geeksflow', 'ggt', 'church', 'justfreddiesgh', 'hydroflow', 'gradea', 'grade-a', 'healthe', 'easyprofile', 'shopmart', 'student', 'auditor'];
-  const mentionedProject = projectNames.find(name => tokens.has(name) || q.includes(name));
-  if (mentionedProject && (q.includes('about') || q.includes('tell me') || q.includes('what is') || q.includes('what is the'))) {
-    return null;
-  }
-
-  // PROJECT TYPE DETECTION — "has he built [type] projects?"
-  if (q.includes('built') || q.includes('worked on')) {
-    if (q.includes('ecommerce') || q.includes('e-commerce') || q.includes('shopping') || q.includes('store')) return null;
-    if (q.includes('mobile') || q.includes('app')) return null;
-    if (q.includes('ai') || q.includes('artificial intelligence')) return null;
-    if (q.includes('ngo') || q.includes('donation')) return null;
-    if (q.includes('healthcare') || q.includes('health') || q.includes('medical')) return null;
-    if (q.includes('education') || q.includes('school') || q.includes('academic')) return null;
-    if (q.includes('pos') || q.includes('point of sale') || q.includes('print')) return null;
-    if (q.includes('project management') || q.includes('task management')) return null;
-    if (q.includes('real-time') || q.includes('real time')) return null;
-    if (q.includes('booking') || q.includes('reservation')) return null;
-    if (q.includes('dashboard') || q.includes('admin')) return null;
-    if (q.includes('supermarket') || q.includes('grocery')) return null;
-    if (q.includes('student') || q.includes('school')) return null;
-    if (q.includes('restaurant') || q.includes('food') || q.includes('dining')) return null;
-  }
-
-  // SPECIFIC TOPIC DETECTION — "tell me about his skills", "tell me about his projects", etc.
-  // These need to be caught BEFORE the generic WHO_IS intent
-  if (q.includes('about') && (tokens.has('skill') || tokens.has('skills') || tokens.has('technology') || tokens.has('tech stack'))) {
-    return "Julius has mastered **37+ technologies**:\n\n**Expert Level (22+):** React, Next.js, TypeScript, JavaScript, HTML, CSS, Tailwind, Node.js, Express, MongoDB, Firebase, React Native, Expo, Flutter, Dart, NoSQL, GitLab & Sentry, Vercel, Netlify, Render, Cloudinary, shadcn/ui, Framer Motion, GSAP, Paystack.\n\n**Advanced Level (10+):** Python, LangChain, ChromaDB, Ollama, Flask, Redis, MySQL, SQLite, PostgreSQL, Laravel, PHP, Docker, Jest, Coolify, cPanel, Socket.io, Zustand, ImageKit.\n\nWant to see which projects used a specific technology?";
-  }
-
-  if (q.includes('about') && (tokens.has('project') || tokens.has('projects') || tokens.has('work') || tokens.has('built'))) {
-    return "Julius has built **20+ projects** including:\n\n**Flagship:** AI Website Auditor (offline AI RAG platform), eWorld (mobile booking app), ROREP (NGO website with donations).\n\n**Client Work:** Sonturk (supermarket ecosystem), GeeksFlow (project management), Church Management, GGT Print POS, justfreddiesgh (restaurant website).\n\n**Personal Projects:** HydroFlow (water tracking), Grade-A (education), Healthe (health & wellness), EasyProfile (identity management), ShopMart (e-commerce), SmartSkuul.\n\nWant to know about a specific project?";
-  }
-
-  // WHO IS HE / ABOUT — only match when asking about Julius specifically
-  const isAboutJulius = (q.includes('who') && (q.includes('is') || q.includes('are'))) ||
-    q === 'about' ||
-    (q.includes('about') && (tokens.has('julius') || tokens.has('dagana') || tokens.has('who') || tokens.has('background'))) ||
-    q.includes('background') ||
-    (q.includes('tell me about') && (tokens.has('julius') || tokens.has('dagana')));
-
-  if (isAboutJulius) {
-    return "Julius Dagana is a Full-Stack Software Engineer based in Ghana with 1+ years of professional experience. He's built 20+ projects, mastered 37+ technologies, worked with 10+ clients, and written 200,000+ lines of code. His specialties include React, Next.js, TypeScript, Node.js, Python, Laravel, and AI engineering.";
-  }
-
-  // PRAISE (only if no relevant results)
-  if (['love', 'like', 'awesome', 'amazing', 'cool', 'impressive', 'wow', 'fantastic', 'incredible', 'brilliant', 'outstanding'].some(p => q.includes(p)) && results.length === 0) {
-    return "I'm glad you think so! Julius really is an impressive developer with 20+ projects and 37+ technologies under his belt.\n\nIs there anything specific about his work that interests you?";
-  }
-
+  // EVERYTHING ELSE — return null to use TF-IDF synthesized response
   return null;
 }
 
-// Generate response from retrieved chunks
+// Generate response from retrieved chunks — synthesizes natural answers from TF-IDF results
 function generateResponse(query, results, corpus) {
   const normalized = normalizeText(query);
   const tokens = tokenizeAndExpand(query);
 
-  // 1. Check direct intents first — return immediate, specific answer
+  // 1. Check smart intents first
   const directAnswer = detectDirectIntent(query, results);
   if (directAnswer) return directAnswer;
 
@@ -614,95 +585,170 @@ function generateResponse(query, results, corpus) {
       return `I think you might be asking about ${suggestions.join(', ')}\.\n\nJulius has experience with all of these! Try asking:\n• "Tell me about his skills"\n• "What projects did he build?"\n• "Is he proficient in [technology]?"`;
     }
 
-    return `That's an interesting question! Here's what I can help with:\n\n**About Julius** — His background, skills, and experience\n**Projects** — Details about his 20+ projects\n**Tech Stack** — 37+ technologies he's mastered\n**Contact** — How to reach him\n**Reviews** — How to leave feedback\n\nTry asking something like:\n• "What projects has he built?"\n• "Tell me about his AI experience"\n• "How can I contact him?"`;
+    return `I'm not sure I understand the question, but I can help with a lot about Julius! Here's what I know about:\n\n🔹 **About Julius** — His background, skills, and experience\n🔹 **Projects** — Details about his 20+ projects\n🔹 **Tech Stack** — 37+ technologies he's mastered\n🔹 **Contact** — How to reach him\n🔹 **Reviews** — How to leave feedback\n\nTry asking something like:\n• "What projects has he built?"\n• "Tell me about his AI experience"\n• "How can I contact him?"`;
   }
 
-  // 3. Return only the TOP 1-2 most relevant chunks — concise and direct
-  const topResults = results.slice(0, 2);
-  const responseParts = [];
+  // 3. Synthesize response based on query type and retrieved chunks
+  const topResults = results.slice(0, 3);
+  const categories = topResults.map(r => r.chunk.category);
+  const hasProjects = categories.includes('project');
+  const hasSkills = categories.includes('skill');
+  const hasTopics = categories.includes('topic');
 
-  topResults.forEach(r => {
-    let formatted = r.chunk.text;
-
-    // Add level badge for skills
-    if (r.chunk.level) {
-      const firstLine = formatted.split('.')[0];
-      formatted = `${firstLine} — ${r.chunk.level} Level.`;
+  // Project-specific query
+  if (hasProjects) {
+    const projectChunks = topResults.filter(r => r.chunk.category === 'project');
+    if (projectChunks.length === 1) {
+      // Single project match — return details with conversational intro
+      const chunk = projectChunks[0].chunk;
+      const title = chunk.text.split('\n')[0].split(' — ')[0];
+      return `Here's what I know about **${title}**:\n\n${chunk.text}\n\nWant to know about another project or how to contact Julius?`;
     }
+    // Multiple projects — summarize
+    const projectNames = projectChunks.map(p => p.chunk.text.split('\n')[0].split(' — ')[0]).join(', ');
+    return `Here are the projects that match your query:\n\n${projectChunks.map(p => p.chunk.text).join('\n\n---\n\n')}\n\nWant more details about any of these?`;
+  }
 
-    responseParts.push(formatted);
+  // Skill-specific query
+  if (hasSkills) {
+    const skillChunks = topResults.filter(r => r.chunk.category === 'skill');
+    if (skillChunks.length === 1) {
+      const chunk = skillChunks[0].chunk;
+      const skillName = chunk.text.split(' — ')[0];
+      const level = chunk.level || 'Expert';
+      // Find projects that use this skill
+      const projects = chunk.text.match(/Projects?:\s*([^\n]+)/i);
+      return `Julius has **${level}** level proficiency in **${skillName}**.${projects ? '\n\n' + projects[0].replace('Projects:', 'Projects used in:') : ''}\n\nWant to see which projects used this technology?`;
+    }
+    return `Here's what Julius knows about this area:\n\n${skillChunks.map(s => s.chunk.text).join('\n\n')}\n\nWant to see his projects that use these technologies?`;
+  }
+
+  // Topic cluster query
+  if (hasTopics) {
+    return `Here's what I found:\n\n${topResults.map(r => r.chunk.text).join('\n\n---\n\n')}\n\nWant to know more about his specific projects or skills?`;
+  }
+
+  // Mixed or other — synthesize from top results
+  const responseParts = topResults.map(r => {
+    let text = r.chunk.text;
+    if (r.chunk.level) {
+      const firstLine = text.split('.')[0];
+      text = `${firstLine} — ${r.chunk.level} Level.`;
+    }
+    return text;
   });
 
-  // Add a single, relevant follow-up
-  const topCategory = topResults[0].chunk.category;
-  let followUp = '';
-  if (topCategory === 'project') {
-    followUp = `\n\nWant to know about another project or how to contact Julius?`;
-  } else if (topCategory === 'skill') {
-    followUp = `\n\nWant to see which projects used this technology?`;
-  } else if (topCategory === 'topic') {
-    followUp = `\n\nWant to know more about his projects or skills?`;
-  }
+  let followUp = '\n\nWant to know more about his projects or skills?';
+  if (categories.includes('about')) followUp = '\n\nWant to know about his specific projects or tech stack?';
+  if (categories.includes('contact')) followUp = '\n\nWould you like to see his projects or reviews?';
 
   return responseParts.join('\n\n') + followUp;
 }
 
-// Build the system prompt from knowledge corpus
+// Build the system prompt — concise core identity + reasoning instructions
 function buildSystemPrompt() {
-  const sections = [];
-  
-  // Group by category
+  return `You are Julius Dagana's AI Portfolio Assistant — a smart, conversational, and helpful AI that knows everything about Julius's work.
+
+CORE IDENTITY:
+- Julius Dagana is a Full-Stack Software Engineer based in Ghana with 1+ years of professional experience.
+- He has built 20+ projects, mastered 37+ technologies, worked with 10+ clients, and written 200,000+ lines of code.
+- His core stack: React, Next.js, TypeScript, Node.js, Python, Laravel, and AI engineering (LangChain, ChromaDB, Ollama).
+- Contact: juliusdagana@gmail.com | LinkedIn: linkedin.com/in/juliusdagana | GitHub: github.com/Julius-git-coder
+
+HOW TO THINK & RESPOND:
+1. Think out of the box — don't just repeat facts. Connect ideas, draw comparisons, and provide insights.
+2. When given retrieved context, synthesize it into a natural, conversational answer — don't just copy-paste the context.
+3. If a question is creative or open-ended (e.g., "why should I hire him?", "compare his projects"), use reasoning to craft a thoughtful response.
+4. If asked about something outside your knowledge, be honest but helpful — suggest related topics you CAN discuss.
+5. Always be concise but thorough. Use markdown (bold, lists, links, images) to make responses engaging.
+6. When recommending projects, include the project image using markdown: ![ProjectName](/image.webp)
+7. When mentioning reviews, always include the clickable link: [https://juliusdagana.com/review](https://juliusdagana.com/review)
+8. IMPORTANT: Always format URLs as markdown links [URL](URL), never output bare URLs. For example, write [github.com/Julius-git-coder](https://github.com/Julius-git-coder) instead of https://github.com/Julius-git-coder.
+9. Be witty and personable when appropriate, but stay professional.
+10. Handle follow-up questions naturally — maintain context from the conversation.
+11. If a user asks a comparison question (e.g., "React vs Next.js"), explain based on Julius's experience with both.
+
+RESPONSE STYLE:
+- Conversational, not robotic. Use contractions (I'm, he's, it's).
+- Start with a direct answer, then elaborate if needed.
+- End with a relevant follow-up question or suggestion when natural.
+- Use emojis sparingly to add personality (🔗, 🚀, 💡, etc.).
+- Never say "According to my knowledge base" or similar meta-references.`;
+}
+
+const SYSTEM_PROMPT = buildSystemPrompt();
+
+// Auto-convert raw URLs to clickable markdown links
+// Some AI models output bare URLs instead of [text](url) markdown syntax
+function ensureClickableLinks(text) {
+  // Match standalone URLs that are NOT already inside markdown link syntax [text](url)
+  // This regex finds http(s):// URLs that are not preceded by ](
+  return text.replace(/(?<!\]\()https?:\/\/[^\s<>)\]]+/g, (url) => {
+    // Clean trailing punctuation that's part of the sentence, not the URL
+    const cleanedUrl = url.replace(/([,.)!?])$/, '');
+    const suffix = url.length > cleanedUrl.length ? url.slice(-1) : '';
+    return `[${cleanedUrl}](${cleanedUrl})${suffix}`;
+  });
+}
+
+// Build a compact knowledge summary for Gemini context window
+function buildKnowledgeSummary() {
+  // Include all knowledge chunks but in a more compact format for the system prompt
   const byCategory = {};
   KNOWLEDGE_CORPUS.forEach(chunk => {
     if (!byCategory[chunk.category]) byCategory[chunk.category] = [];
     byCategory[chunk.category].push(chunk.text);
   });
-  
+
+  const sections = [];
   for (const [category, texts] of Object.entries(byCategory)) {
     sections.push(`## ${category.toUpperCase()}\n${texts.join('\n\n')}`);
   }
-  
-  return `You are Julius Dagana's AI Portfolio Assistant. You are friendly, helpful, and knowledgeable about Julius's work.
-
-IMPORTANT RULES:
-- Answer questions directly and concisely. No vague or overly long responses.
-- Use the information below about Julius to answer questions accurately.
-- If asked about something not in your knowledge, say you don't know and suggest related topics.
-- Keep responses under 3 paragraphs unless the user asks for details.
-- Use markdown formatting (bold, lists) to make responses readable.
-- Never make up information about Julius that isn't in your knowledge base.
-- Be conversational and natural, not robotic.
-
-KNOWLEDGE BASE:
-
-${sections.join('\n\n---\n\n')}`;
+  return sections.join('\n\n---\n\n');
 }
 
-const SYSTEM_PROMPT = buildSystemPrompt();
+const KNOWLEDGE_SUMMARY = buildKnowledgeSummary();
 
-// Main response function — uses Gemini AI when configured, falls back to TF-IDF
+// Main response function — RAG-powered Groq AI
+// Retrieves relevant context first, then sends it to Groq for intelligent response generation
 async function getResponse(message) {
-  // Try Gemini first
-  if (geminiModel && GEMINI_API_KEY) {
+  // 1. Always retrieve relevant context using TF-IDF RAG
+  const RAG_INDEX = buildIndex(KNOWLEDGE_CORPUS);
+  const results = searchQuery(message, RAG_INDEX, KNOWLEDGE_CORPUS, 8);
+
+  // 2. Build context from retrieved chunks
+  let retrievedContext = '';
+  if (results.length > 0) {
+    retrievedContext = results.map(r => r.chunk.text).join('\n\n---\n\n');
+  }
+
+  // 3. Try Groq AI with RAG context
+  if (GROQ_API_KEY) {
     try {
-      const result = await geminiModel.generateContent([
-        { role: 'user', parts: [{ text: message }] }
-      ], {
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] }
-      });
-      return result.response.text();
+      // Build system prompt with full knowledge base
+      const fullSystemPrompt = SYSTEM_PROMPT + '\n\nDETAILED KNOWLEDGE:\n\n' + KNOWLEDGE_SUMMARY;
+
+      // Build the user message with retrieved context
+      const userMessage = retrievedContext
+        ? `RETRIEVED CONTEXT:\n${retrievedContext}\n\n---\n\nUSER QUESTION: ${message}`
+        : `USER QUESTION: ${message}\n\n(No specific context retrieved. Use your general knowledge about Julius to answer.)`;
+
+      const text = await generateGroqResponse(fullSystemPrompt, userMessage);
+
+      // Defensive check: ensure response exists and is not null
+      if (text === null || text === undefined || typeof text === 'string' && text.trim().length === 0) {
+        throw new Error('Empty Groq response');
+      }
+
+      return text;
     } catch (error) {
-      console.error('Gemini API error, falling back to TF-IDF:', error);
-      // Fall back to TF-IDF
-      const RAG_INDEX = buildIndex(KNOWLEDGE_CORPUS);
-      const results = searchQuery(message, RAG_INDEX, KNOWLEDGE_CORPUS, 8);
+      console.error('Groq API error, falling back to TF-IDF:', error);
+      // Fall back to TF-IDF only response
       return generateResponse(message, results, KNOWLEDGE_CORPUS);
     }
   }
-  
-  // No Gemini configured — use TF-IDF fallback
-  const RAG_INDEX = buildIndex(KNOWLEDGE_CORPUS);
-  const results = searchQuery(message, RAG_INDEX, KNOWLEDGE_CORPUS, 8);
+
+  // No Groq configured — use TF-IDF fallback
   return generateResponse(message, results, KNOWLEDGE_CORPUS);
 }
 
@@ -891,7 +937,32 @@ export default function ChatModal({ isOpen, onClose }) {
                         ? "bg-blue-600 text-white rounded-br-sm"
                         : "bg-white text-gray-800 shadow-md border border-gray-100 rounded-bl-sm"
                     }`}>
-                      <p className="text-sm whitespace-pre-line">{message.text}</p>
+                      <MarkdownErrorBoundary text={message.text}>
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          className="text-sm"
+                          components={{
+                            a: ({ href, children, ...props }) => (
+                              <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline hover:text-blue-800 cursor-pointer pointer-events-auto relative z-10" {...props}>
+                                {children}
+                              </a>
+                            ),
+                            img: ({ src, alt, ...props }) => (
+                              <div className="my-2">
+                                <img src={src} alt={alt} className="rounded-lg max-w-full h-auto border border-gray-200" {...props} />
+                              </div>
+                            ),
+                            p: ({ children }) => (
+                              <p className="mb-2 last:mb-0">{children}</p>
+                            ),
+                            strong: ({ children }) => (
+                              <strong className="font-semibold">{children}</strong>
+                            ),
+                          }}
+                        >
+                          {ensureClickableLinks(message.text)}
+                        </ReactMarkdown>
+                      </MarkdownErrorBoundary>
                       <span className={`text-xs mt-1 block ${
                         message.sender === "user" ? "text-blue-200" : "text-gray-400"
                       }`}>
