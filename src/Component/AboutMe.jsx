@@ -257,11 +257,11 @@ const AboutMe = () => {
             >
               <div className="absolute -inset-4 bg-gradient-to-r from-blue-600 to-purple-600 rounded-[3rem] blur-2xl opacity-10 group-hover:opacity-20 transition duration-700"></div>
               <div className="relative bg-white/80 backdrop-blur-xl rounded-[2.5rem] shadow-2xl p-10 border border-white text-center">
-                <div className="relative w-40 h-40 mx-auto mb-8">
+                <div className="relative w-56 h-56 mx-auto mb-8">
                   <div className="absolute inset-0 bg-gradient-to-tr from-blue-600 to-purple-600 rounded-full animate-spin-slow opacity-20"></div>
                   <div className="relative w-full h-full rounded-full border-4 border-white shadow-xl overflow-hidden">
                     <img
-                      src="/Codetrain-about.webp"
+                      src="/profile.webp"
                       alt="Julius Dagana"
                       width="160"
                       height="160"

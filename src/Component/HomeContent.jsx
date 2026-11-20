@@ -67,26 +67,6 @@ const HomeProjectCard = ({ project, index, onViewDetails, handleContactClick }) 
 
 const HomeContent = () => {
   const navigate = useNavigate();
-  // Hero orbit icons (subset for lighter paint / animation cost)
-  const techIcons = [
-    { type: "image", src: "/GitLab-Sentry.webp", alt: "GitLab and Sentry", width: 24, height: 24 },
-    { type: "image", src: "/Javascript.webp", alt: "JavaScript icon", width: 24, height: 24 },
-    { type: "image", src: "/Tailwind.webp", alt: "Tailwind icon", width: 24, height: 24 },
-    { type: "image", src: "/Mogo.webp", alt: "MongoDB icon", width: 24, height: 24 },
-    { type: "image", src: "/Node.webp", alt: "Node.js icon", width: 24, height: 24 },
-    { type: "image", src: "/Express.webp", alt: "Express icon", width: 24, height: 24 },
-    { type: "image", src: "/ReactNative.webp", alt: "React Native icon", width: 24, height: 24 },
-    { type: "image", src: "/Expo_Go.webp", alt: "Expo Go icon", width: 24, height: 28 },
-    { type: "image", src: "/Python.webp", alt: "TypeScript icon", width: 24, height: 24 },
-    { type: "image", src: "/Redis.webp", alt: "Redis icon", width: 24, height: 24 },
-    { type: "image", src: "/Jest.svg", alt: "Jest icon", width: 24, height: 24 },
-    { type: "image", src: "/Docker.webp", alt: "Docker icon", width: 24, height: 24 },
-    { type: "image", src: "/React.webp", alt: "Python icon", width: 24, height: 24 },
-  ];
-
-  /** Hero orbit period (seconds); longer = slower. Was 20s, then ~33s; now slower still. */
-  const orbitDurationSec = 60;
-
   // Skills data for the enhanced skills section (showing first 8 only)
   const skills = [
     {
@@ -385,14 +365,14 @@ const HomeContent = () => {
 
             {/* Orbiting Tech Section */}
             <div className="flex-1 flex justify-center lg:justify-end relative mt-6 lg:mt-0 min-w-0">
-              <div className="relative w-[17rem] h-[17rem] sm:w-[21rem] sm:h-[21rem] lg:w-[27.5rem] lg:h-[27.5rem] xl:w-[29.5rem] xl:h-[29.5rem]">
+              <div className="relative w-[22rem] h-[22rem] sm:w-[26rem] sm:h-[26rem] lg:w-[34rem] lg:h-[34rem] xl:w-[38rem] xl:h-[38rem]">
                 {/* Central Profile Orb */}
                 <div className="absolute inset-0 flex items-center justify-center">
                   <div className="relative group p-2 rounded-full bg-white shadow-2xl">
                     <div className="absolute -inset-1 bg-gradient-to-r from-blue-600 to-purple-600 rounded-full blur opacity-40 group-hover:opacity-100 transition duration-500"></div>
-                    <div className="relative w-40 h-40 sm:w-48 sm:h-48 lg:w-60 lg:h-60 xl:w-64 xl:h-64 rounded-full overflow-hidden flex items-center justify-center bg-white z-10 border-4 border-white">
+                    <div className="relative w-56 h-56 sm:w-64 sm:h-64 lg:w-80 lg:h-80 xl:w-96 xl:h-96 rounded-full overflow-hidden flex items-center justify-center bg-white z-10 border-4 border-white">
                       <img
-                        src="/Portimage.jpeg"
+                        src="/profile.webp"
                         alt="Julius Dagana"
                         width="200"
                         height="200"
@@ -404,28 +384,6 @@ const HomeContent = () => {
                   </div>
                 </div>
 
-                {/* Orbiting Icons */}
-                {techIcons.map((icon, index) => (
-                  <div
-                    key={index}
-                    className="absolute bg-white/80 backdrop-blur-md p-3 sm:p-4 rounded-2xl shadow-lg border border-white floating-icon group/icon hover:scale-125 hover:z-50 transition-all duration-300"
-                    style={{
-                      top: "50%",
-                      left: "50%",
-                      animationDelay: `${(index / techIcons.length) * -orbitDurationSec}s`,
-                    }}
-                  >
-                    <img
-                      src={icon.src}
-                      alt={icon.alt}
-                      width={icon.width}
-                      height={icon.height}
-                      className="w-6 sm:w-8 lg:w-10 opacity-80 group-hover/icon:opacity-100 group-hover/icon:drop-shadow-[0_0_15px_rgba(59,130,246,0.5)] transition-all"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  </div>
-                ))}
               </div>
             </div>
           </div>
@@ -434,32 +392,6 @@ const HomeContent = () => {
 
       <style>
         {`
-          .floating-icon {
-            position: absolute;
-            animation: orbit ${orbitDurationSec}s linear infinite;
-          }
-
-          @keyframes orbit {
-            from { transform: translate(-50%, -50%) rotate(0deg) translate(7.75rem) rotate(0deg); }
-            to { transform: translate(-50%, -50%) rotate(360deg) translate(7.75rem) rotate(-360deg); }
-          }
-
-          @media (min-width: 640px) {
-            .floating-icon { animation-name: orbit-sm; }
-            @keyframes orbit-sm {
-              from { transform: translate(-50%, -50%) rotate(0deg) translate(9.875rem) rotate(0deg); }
-              to { transform: translate(-50%, -50%) rotate(360deg) translate(9.875rem) rotate(-360deg); }
-            }
-          }
-
-          @media (min-width: 1024px) {
-            .floating-icon { animation-name: orbit-lg; }
-            @keyframes orbit-lg {
-              from { transform: translate(-50%, -50%) rotate(0deg) translate(11.75rem) rotate(0deg); }
-              to { transform: translate(-50%, -50%) rotate(360deg) translate(11.75rem) rotate(-360deg); }
-            }
-          }
-
           .animate-bounce-slow {
             animation: bounce-slow 3s infinite;
           }
