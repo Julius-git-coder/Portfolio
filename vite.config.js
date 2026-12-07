@@ -1,9 +1,46 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
+import { Buffer } from "node:buffer";
+import process from "node:process";
+import { defineConfig, loadEnv } from "vite";
+import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { handleChatRequest } from "./api/chat.js";
 
-// https://vite.dev/config/
-export default defineConfig({
-  plugins: [react()  ,  tailwindcss()
-],
-})
+function localChatApi(mode) {
+  return {
+    name: "local-chat-api",
+    configureServer(server) {
+      const env = loadEnv(mode, process.cwd(), "");
+      process.env.GROQ_API_KEY ||= env.GROQ_API_KEY;
+
+      server.middlewares.use("/api/chat", (req, res) => {
+        let rawBody = "";
+        let bodyTooLarge = false;
+        req.setEncoding("utf8");
+        req.on("data", (chunk) => {
+          if (bodyTooLarge) return;
+          rawBody += chunk;
+          if (Buffer.byteLength(rawBody) > 200_000) {
+            bodyTooLarge = true;
+            rawBody = "";
+            res.statusCode = 413;
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.end(JSON.stringify({ error: "Request body is too large." }));
+          }
+        });
+        req.on("end", () => {
+          if (bodyTooLarge || res.writableEnded) return;
+          try {
+            req.body = JSON.parse(rawBody);
+          } catch {
+            req.body = null;
+          }
+          void handleChatRequest(req, res);
+        });
+      });
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), tailwindcss(), localChatApi(mode)],
+}));
