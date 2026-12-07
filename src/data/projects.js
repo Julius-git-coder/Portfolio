@@ -136,6 +136,31 @@ export const projects = [
     category: "client",
   },
   {
+    title: "DIFIAB Global",
+    description:
+      "DIFIAB — the Everything Book platform — brings readers and writers together to discover books and publish their work. Built with a Next.js storefront, Laravel and PostgreSQL backend, plus secure sessions, protected routes, and Sentry monitoring.",
+    image: "/difiab-book-collage.png",
+    link: "https://difiabglobal.com/",
+    gitLink: null,
+    tech: ["Next.js", "Laravel", "PostgreSQL", "Secure Sessions", "Sentry"],
+    gradient: "from-amber-700 to-orange-500",
+    type: "Book Marketplace",
+    category: "client",
+  },
+  {
+    title: "QuickTopUpGH",
+    description:
+      "A Ghanaian airtime and data platform for MTN, Telecel, and AirtelTigo, with instant delivery, secure payment, and no hidden fees. Built with Next.js 16 and TypeScript, backed by Supabase/PostgreSQL, Paystack payment and webhook flows, supplier fulfilment, a wallet ledger, row-level security, HMAC verification, and transactional email. Utilities, results, and gift cards are presented as coming soon.",
+    image: "/quicktopupgh-slide-1.webp",
+    fullPageImage: "/quicktopupgh-fullpage.webp",
+    link: "https://www.quicktopupgh.com/",
+    gitLink: null,
+    tech: ["Next.js 16", "TypeScript", "PostgreSQL", "Supabase", "Paystack", "HMAC"],
+    gradient: "from-cyan-600 to-blue-600",
+    type: "Fintech Platform",
+    category: "client",
+  },
+  {
     title: churchProject.title,
     description: churchProject.projectDescription,
     image: churchProject.image,

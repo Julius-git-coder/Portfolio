@@ -24,25 +24,25 @@ import { ragLangchainExperience } from "../data/rag-langchain";
 const Experience = () => {
   const experiences = [
     {
-      year: "2025 - Present",
+      year: "May 2026 - Present",
       title: "Full stack Software Engineer",
       company: "GEEKS Global Tech Solutions, Accra, Ghana",
-      description: "Architecting full-stack web and mobile solutions at an award-winning IT firm (Best Digital Solutions Provider 2024) serving clients across Ghana, Canada, USA, and Europe. Engineer cross-platform mobile applications with React Native and Flutter, develop robust Laravel APIs and Next.js frontends, and deploy cloud infrastructure on AWS. Lead end-to-end project delivery from system architecture and database design to CI/CD pipelines and production monitoring ensuring scalable, performant, and maintainable software for diverse industry verticals including healthcare, e-commerce, and fintech.",
+      description: "Architecting scalable full-stack web and mobile solutions across healthcare, e-commerce, and fintech. Designing issue reporting and project review modules, building team and project management platforms, and improving operational efficiency by 80%. Troubleshoot technical issues across the stack and deliver production-ready work through agile collaboration and GitHub Actions CI/CD.",
       icon: <Globe className="w-5 h-5 text-white" />,
       gradient: "from-sky-600 to-cyan-600",
       skills: ["React Native", "Flutter", "Next.js", "Laravel", "Node.js", "AWS", "PostgreSQL", "Postgres", "MySQL", "SQL", "JavaScript", "Firebase", "React", "TypeScript", "Tailwind", "CI/CD", "System Architecture", "REST API Design", "Coolify", "cPanel", "PHP"]
     },
     {
-      year: "2024 - Present",
+      year: "September 2024 - November 2026",
       title: "Software Engineer (Full Stack)",
       company: "Codetrain Africa, Accra, Ghana",
-      description: "Developing and maintaining web applications using the MERN stack. Collaborated with cross-functional teams to deliver scalable solutions, integrating Firebase and Tailwind CSS for enhanced functionality and design. Adopting GitLab and Sentry where applicable for collaboration and error visibility.",
+      description: "Training and building production-focused web and mobile applications using the MERN stack, React, React Native, Next.js, Laravel, Python, and AI/ML technologies. Developing scalable solutions through Firebase, secure backend architecture, testing, CI/CD, and practical project delivery.",
       icon: <Terminal className="w-5 h-5 text-white" />,
       gradient: "from-purple-600 to-pink-600",
       skills: ["MERN Stack", "Firebase", "Tailwind CSS", "GitLab", "Sentry", "Scalable Solutions", "Collaboration", "Python", "LangChain", "ChromaDB", "Ollama", "Flask", "RAG", "LLM", "AI", "Machine Learning"]
     },
     {
-      year: "2025 - 2026 June",
+      year: "September 2025 - September 2026",
       title: "Junior Web Developer",
       company: "Jnard IT Consultancy, Accra, Ghana",
       description: "Building responsive front-end interfaces with React and Tailwind CSS, focusing on user experience and performance optimization. Contributing to backend APIs using Node.js and deploying projects on Netlify. Using Git, GitLab, and Sentry alongside the team where projects require them.",

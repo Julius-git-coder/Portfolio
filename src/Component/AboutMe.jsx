@@ -27,7 +27,7 @@ const AboutMe = () => {
   const personalInfo = [
     { label: "Name", value: "Julius Dagana", icon: <User className="w-4 h-4" /> },
     { label: "Location", value: "Accra, Ghana", icon: <MapPin className="w-4 h-4" /> },
-    { label: "Experience", value: "1+ Year", icon: <Calendar className="w-4 h-4" /> },
+    { label: "Experience", value: "2+ Years", icon: <Calendar className="w-4 h-4" /> },
     { label: "Specialization", value: "Full-Stack & AI Engineering", icon: <Briefcase className="w-4 h-4" /> },
     { label: "Education", value: "Software Engineering/AI", icon: <GraduationCap className="w-4 h-4" /> },
     { label: "Institute", value: "Codetrain Africa", icon: <BookOpen className="w-4 h-4" /> },
@@ -110,6 +110,12 @@ const AboutMe = () => {
   ];
 
   const timeline = [
+    {
+      year: "2025",
+      title: "AI and Cybersecurity Growth",
+      description: "Earned the AICE artificial intelligence certification from ALX Africa and continued focused study in cybersecurity, secure application architecture, and responsible AI.",
+      icon: <ShieldCheck className="w-5 h-5 text-emerald-600" />,
+    },
     {
       year: "2025",
       title: "AI Engineering RAG & LLM Systems",

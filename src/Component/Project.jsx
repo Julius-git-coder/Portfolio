@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import {
   ExternalLink,
   Github,
+  Image as ImageIcon,
   Sparkles,
   ArrowRight,
   Target,
@@ -26,43 +27,65 @@ const RenderProjectCard = ({ project, index, isHighlighted, cardRef }) => (
         : "shadow-lg hover:shadow-2xl"
     }`}
   >
-    <div className="absolute inset-0">
+    <div className="absolute inset-0 w-full transition-[width] duration-500 sm:group-hover:w-1/2">
       <img
         src={project.image}
         alt={project.title}
         width="800"
         height="500"
-        className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+        className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 sm:group-hover:scale-100"
         loading="lazy"
         decoding="async"
       />
-      <div className="absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/80 to-transparent opacity-90"></div>
+      <div className="absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/80 to-transparent opacity-90 transition-opacity duration-500 sm:group-hover:opacity-0"></div>
     </div>
 
-    <div className="relative h-full p-6 sm:p-8 flex flex-col justify-end z-10">
-      <div className="absolute top-6 right-6 flex gap-3 opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-y-4 group-hover:translate-y-0">
-        <a
-          href={project.link}
-          className="p-3 bg-white/20 backdrop-blur-md rounded-full text-white hover:bg-white hover:text-gray-900 transition-all duration-300"
-          title="Live Demo"
-        >
-          <ExternalLink className="w-5 h-5" />
-        </a>
-        <a
-          href={project.gitLink}
-          className="p-3 bg-white/20 backdrop-blur-md rounded-full text-white hover:bg-white hover:text-gray-900 transition-all duration-300"
-          title="Source Code"
-        >
-          <Github className="w-5 h-5" />
-        </a>
-      </div>
+    <div className="relative ml-auto h-full w-full p-6 sm:p-8 flex flex-col justify-end z-10 transition-[width,padding,background-color] duration-500 sm:group-hover:w-1/2 sm:group-hover:justify-center sm:group-hover:bg-gray-950/95 sm:group-hover:p-4 lg:group-hover:p-6">
+      {(project.link || project.gitLink || project.fullPageImage) && (
+        <div className="absolute top-6 right-6 flex gap-3 opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-y-4 group-hover:translate-y-0">
+          {project.link && (
+            <a
+              href={project.link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="p-3 bg-white/20 backdrop-blur-md rounded-full text-white hover:bg-white hover:text-gray-900 transition-all duration-300"
+              title="Live Demo"
+            >
+              <ExternalLink className="w-5 h-5" />
+            </a>
+          )}
+          {project.gitLink && (
+            <a
+              href={project.gitLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="p-3 bg-white/20 backdrop-blur-md rounded-full text-white hover:bg-white hover:text-gray-900 transition-all duration-300"
+              title="Source Code"
+            >
+              <Github className="w-5 h-5" />
+            </a>
+          )}
+          {project.fullPageImage && (
+            <a
+              href={project.fullPageImage}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="p-3 bg-white/20 backdrop-blur-md rounded-full text-white hover:bg-white hover:text-gray-900 transition-all duration-300"
+              title="Full-page screenshot"
+              aria-label={`View full-page screenshot of ${project.title}`}
+            >
+              <ImageIcon className="w-5 h-5" />
+            </a>
+          )}
+        </div>
+      )}
 
       <div className="transform transition-all duration-500 translate-y-2 group-hover:translate-y-0">
         <div className="flex items-center gap-2 mb-2 flex-wrap">
           {project.tech.map((skill, i) => (
             <span
               key={`${project.title}-${skill}-${i}`}
-              className="px-3 py-1 bg-white/10 backdrop-blur-md text-white/90 rounded-full text-xs font-bold border border-white/20 uppercase tracking-wider"
+              className="px-3 py-1 bg-white/10 backdrop-blur-md text-white/90 rounded-full text-xs font-bold border border-white/20 uppercase tracking-wider sm:group-hover:px-2 sm:group-hover:py-0.5 sm:group-hover:text-[0.65rem]"
             >
               {skill}
             </span>
@@ -75,17 +98,21 @@ const RenderProjectCard = ({ project, index, isHighlighted, cardRef }) => (
           </span>
         )}
 
-        <h3 className="text-3xl font-black text-white mb-3">{project.title}</h3>
+        <h3 className="text-3xl font-black text-white mb-3 sm:group-hover:text-2xl">{project.title}</h3>
 
-        <p className="text-gray-300 font-medium text-sm leading-relaxed mb-6 line-clamp-3">{project.description}</p>
+        <p className="text-gray-300 font-medium text-sm leading-relaxed mb-6 line-clamp-3 sm:group-hover:mb-4 sm:group-hover:text-xs">{project.description}</p>
 
-        <a
-          href={project.link}
-          className="inline-flex items-center gap-2 text-white font-bold text-sm uppercase tracking-wider group/btn hover:text-blue-400 transition-colors"
-        >
-          <span>Execute Site</span>
-          <ArrowRight className="w-4 h-4 group-hover/btn:translate-x-1 transition-transform" />
-        </a>
+        {project.link && (
+          <a
+            href={project.link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 text-white font-bold text-sm uppercase tracking-wider group/btn hover:text-blue-400 transition-colors"
+          >
+            <span>Visit Project</span>
+            <ArrowRight className="w-4 h-4 group-hover/btn:translate-x-1 transition-transform" />
+          </a>
+        )}
       </div>
     </div>
   </motion.div>

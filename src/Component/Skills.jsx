@@ -372,7 +372,7 @@ const Skills = () => {
       id: "devops",
       name: "Tools, Testing & Deployment",
       icon: <Cloud className="w-6 h-6" />,
-      skills: ["GitLab & Sentry", "Netlify", "Cloudinary", "Render", "Jest", "Docker", "Coolify", "cPanel"],
+      skills: ["GitHub Actions", "GitLab", "Sentry", "Playwright", "Jest", "Docker", "Coolify", "cPanel", "Vercel", "Netlify"],
       gradient: "from-emerald-600 to-teal-500"
     }
   ];

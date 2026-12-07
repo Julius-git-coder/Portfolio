@@ -16,14 +16,14 @@ const HomeProjectCard = ({ project, index, onViewDetails, handleContactClick }) 
   >
     <div className={`absolute -inset-1 bg-gradient-to-r ${project.gradient} rounded-3xl blur opacity-25 group-hover:opacity-40 transition duration-500`}></div>
     <div className="relative bg-white rounded-3xl shadow-xl overflow-hidden hover:shadow-2xl transition-all duration-500 h-full">
-      <div className="flex flex-col h-full">
-        <div className="relative h-52 overflow-hidden">
+      <div className="flex flex-col h-full sm:group-hover:flex-row">
+        <div className="relative h-52 w-full shrink-0 overflow-hidden transition-[height,width] duration-500 sm:group-hover:h-auto sm:group-hover:w-1/2">
           <img
             src={project.image}
             alt={project.title}
             width="380"
             height="238"
-            className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+            className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 sm:group-hover:scale-100"
             loading="lazy"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-gray-900/70 to-transparent"></div>
@@ -31,30 +31,30 @@ const HomeProjectCard = ({ project, index, onViewDetails, handleContactClick }) 
             {project.type || "Project"}
           </div>
         </div>
-        <div className="p-6 flex-1 flex flex-col">
-          <h3 className="text-xl font-bold text-gray-900 mb-2 group-hover:text-blue-600 transition-colors">
+        <div className="p-6 flex-1 flex flex-col transition-[width,padding] duration-500 sm:group-hover:w-1/2 sm:group-hover:flex-none sm:group-hover:justify-center sm:group-hover:p-4 lg:group-hover:p-6">
+          <h3 className="text-xl font-bold text-gray-900 mb-2 group-hover:text-blue-600 transition-colors sm:group-hover:text-lg">
             {project.title}
           </h3>
-          <p className="text-gray-600 text-sm leading-relaxed mb-4 line-clamp-2 flex-1">
+          <p className="text-gray-600 text-sm leading-relaxed mb-4 line-clamp-2 flex-1 sm:group-hover:text-xs">
             {project.description}
           </p>
           <div className="flex flex-wrap gap-1.5 mb-5">
             {project.tech.map((tech) => (
-              <span key={tech} className="px-2.5 py-1 bg-gray-50 text-gray-600 rounded-full text-xs font-medium border border-gray-100">
+              <span key={tech} className="px-2.5 py-1 bg-gray-50 text-gray-600 rounded-full text-xs font-medium border border-gray-100 sm:group-hover:px-2 sm:group-hover:py-0.5 sm:group-hover:text-[0.65rem]">
                 {tech}
               </span>
             ))}
           </div>
-          <div className="flex gap-3 mt-auto">
+          <div className="flex gap-3 mt-auto sm:group-hover:mt-4 sm:group-hover:flex-col sm:group-hover:gap-2">
             <button
               onClick={() => onViewDetails(project.title)}
-              className={`flex-1 px-4 py-2.5 bg-gradient-to-r ${project.gradient} text-white rounded-xl text-sm font-bold hover:shadow-lg hover:scale-105 transition-all duration-300`}
+              className={`flex-1 px-4 py-2.5 bg-gradient-to-r ${project.gradient} text-white rounded-xl text-sm font-bold hover:shadow-lg hover:scale-105 transition-all duration-300 sm:group-hover:px-2 sm:group-hover:py-2 sm:group-hover:text-xs`}
             >
               View Details
             </button>
             <button
               onClick={handleContactClick}
-              className="flex-1 px-4 py-2.5 border-2 border-gray-200 text-gray-700 rounded-xl text-sm font-bold hover:border-gray-400 transition-all duration-300"
+              className="flex-1 px-4 py-2.5 border-2 border-gray-200 text-gray-700 rounded-xl text-sm font-bold hover:border-gray-400 transition-all duration-300 sm:group-hover:px-2 sm:group-hover:py-2 sm:group-hover:text-xs"
             >
               Get In Touch
             </button>
@@ -828,7 +828,7 @@ const HomeContent = () => {
                 gradient: "from-emerald-600 to-emerald-400"
               },
               {
-                value: "1+",
+                value: "2+",
                 label: "Year Experience",
                 icon: <Trophy className="w-6 h-6 text-amber-600" />,
                 gradient: "from-amber-600 to-amber-400"
@@ -875,19 +875,19 @@ const HomeContent = () => {
               <div className="space-y-8 relative before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-gray-200 before:to-transparent">
                 {[
                   {
-                    title: "AiCE Program",
-                    institution: "Current Advancement Program",
-                    period: "2024 - COMPLETED",
+                    title: "AICE Artificial Intelligence Certification",
+                    institution: "ALX Africa",
+                    period: "September 2025 - October 2025",
                     description:
-                      "Deepening expertise in modern web and mobile technologies, frameworks, and software development best practices through intensive training, with growing hands-on exposure to AI-driven tools and intelligent application features..",
+                      "Completed an applied artificial intelligence program covering AI workflows, productivity tools, responsible implementation, and practical problem solving.",
                     color: "red"
                   },
                   {
                     title: "Full-Stack Development",
-                    institution: "Codetrain",
-                    period: "2024 - Present",
+                    institution: "Codetrain Africa",
+                    period: "September 2024 - November 2026",
                     description:
-                      "Currently enhancing skills in full-stack development through Codetrain's comprehensive curriculum, utilizing online resources, documentation, and practical project-based learning.",
+                      "Studying full-stack engineering, artificial intelligence, and machine learning through hands-on MERN, React Native, Laravel, Python, and production-focused projects.",
                     color: "red"
                   },
                 ].map((edu, index) => (
