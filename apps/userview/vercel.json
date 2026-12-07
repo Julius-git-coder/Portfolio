@@ -1,0 +1,10 @@
+{
+  "installCommand": "npm ci && npm --prefix ../admin ci",
+  "buildCommand": "npm run build:deploy",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/admin", "destination": "/admin/index.html" },
+    { "source": "/admin/:path*", "destination": "/admin/index.html" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
