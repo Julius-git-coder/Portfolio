@@ -23,12 +23,13 @@ export async function refreshCsrfToken() {
 export async function adminApi(path, { method = "GET", body } = {}) {
   const upperMethod = method.toUpperCase();
   const isMutation = !["GET", "HEAD", "OPTIONS"].includes(upperMethod);
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
   if (isMutation && !csrfToken) {
     await refreshCsrfToken();
   }
 
   const headers = { Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (body !== undefined && !isFormData) headers["Content-Type"] = "application/json";
   if (isMutation) headers["X-CSRF-TOKEN"] = csrfToken;
 
   const response = await fetch(`${API_BASE}${path}`, {
@@ -36,7 +37,7 @@ export async function adminApi(path, { method = "GET", body } = {}) {
     credentials: "same-origin",
     headers,
     cache: "no-store",
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    ...(body !== undefined ? { body: isFormData ? body : JSON.stringify(body) } : {}),
   });
 
   return readResponse(response);
@@ -49,6 +50,10 @@ async function readResponse(response) {
     : { message: await response.text() };
 
   if (!response.ok) {
+    if (response.status === 428 && payload.code) {
+      window.dispatchEvent(new CustomEvent("admin:mfa-required", { detail: payload.code }));
+    }
+
     throw new ApiError(
       payload.message || payload.error || "The request could not be completed.",
       response.status,

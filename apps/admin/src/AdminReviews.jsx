@@ -14,11 +14,13 @@ import {
   Sparkles,
   Quote,
   X,
+  Shield,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { adminApi, refreshCsrfToken } from "./api.js";
 import AdminLayout from "./AdminLayout.jsx";
 import CareerAgentDashboard from "./CareerAgentDashboard.jsx";
+import AdminMfaGate from "./AdminMfaGate.jsx";
 
 const formatDate = (date) => {
   if (!date) return "Recently";
@@ -49,6 +51,7 @@ const formatDate = (date) => {
 const AdminReviews = () => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authReady, setAuthReady] = useState(false);
+  const [mfaStatus, setMfaStatus] = useState(null);
   const [email, setEmail] = useState(
     () => new URLSearchParams(window.location.search).get("email") || "daganajulius5@gmail.com",
   );
@@ -78,8 +81,11 @@ const AdminReviews = () => {
     const checkSession = async () => {
       try {
         await refreshCsrfToken();
-        await adminApi("/admin/session");
-        if (active) setIsAuthenticated(true);
+        const session = await adminApi("/admin/session");
+        if (active) {
+          setMfaStatus(session.mfa_status);
+          setIsAuthenticated(session.mfa_status === "verified");
+        }
       } catch (error) {
         if (!active) return;
         setIsAuthenticated(false);
@@ -94,6 +100,15 @@ const AdminReviews = () => {
     return () => {
       active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    const handleMfaRequired = (event) => {
+      setIsAuthenticated(false);
+      setMfaStatus(event.detail === "mfa_setup_required" ? "setup_required" : "challenge_required");
+    };
+    window.addEventListener("admin:mfa-required", handleMfaRequired);
+    return () => window.removeEventListener("admin:mfa-required", handleMfaRequired);
   }, []);
 
   useEffect(() => {
@@ -138,14 +153,15 @@ const AdminReviews = () => {
     setIsSigningIn(true);
 
     try {
-      await adminApi("/admin/login", {
+      const result = await adminApi("/admin/login", {
         method: "POST",
         body: { email: email.trim(), password },
       });
       await refreshCsrfToken();
       setPassword("");
-      setIsAuthenticated(true);
-      setToastMessage("Welcome back, Julius!");
+      setMfaStatus(result.mfa_status);
+      setIsAuthenticated(result.mfa_status === "verified");
+      if (result.mfa_status === "verified") setToastMessage("Welcome back, Julius!");
     } catch (error) {
       console.error("Admin sign-in failed:", error);
       setAuthError(error.status === 429
@@ -222,6 +238,7 @@ const AdminReviews = () => {
       await adminApi("/admin/logout", { method: "POST" });
       await refreshCsrfToken();
       setIsAuthenticated(false);
+      setMfaStatus(null);
       setReviews([]);
       return true;
     } catch (error) {
@@ -288,6 +305,20 @@ const AdminReviews = () => {
           Checking administrator session...
         </p>
       </div>
+    );
+  }
+
+  if (!isAuthenticated && (mfaStatus === "setup_required" || mfaStatus === "challenge_required")) {
+    return (
+      <AdminMfaGate
+        status={mfaStatus}
+        onVerified={() => {
+          setMfaStatus("verified");
+          setIsAuthenticated(true);
+          setToastMessage("Welcome back, Julius!");
+        }}
+        onLogout={handleLogout}
+      />
     );
   }
 

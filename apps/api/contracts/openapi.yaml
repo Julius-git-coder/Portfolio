@@ -2,7 +2,10 @@ openapi: 3.1.0
 info:
   title: Portfolio API
   version: 1.0.0
-  description: Versioned API boundary for the portfolio platform.
+  description: >-
+    Versioned API boundary for the portfolio platform. Admin data endpoints
+    require a password-authenticated session and a verified authenticator-app
+    MFA session; they return 428 until MFA setup or challenge is complete.
 servers:
   - url: /api
 paths:
@@ -85,7 +88,11 @@ paths:
                   format: password
       responses:
         "200":
-          description: Signed in; the server sets an HttpOnly session cookie.
+          description: Password accepted; the server sets an HttpOnly session cookie and returns the MFA state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAuthResponse"
         "422":
           description: Invalid credentials.
   /v1/admin/session:
@@ -97,10 +104,80 @@ paths:
       responses:
         "200":
           description: The current administrator identity.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAuthResponse"
         "401":
           description: Not signed in.
         "403":
           description: The account is not an administrator.
+  /v1/admin/mfa/setup:
+    post:
+      operationId: beginAdminMfaSetup
+      summary: Generate a pending authenticator-app secret
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: TOTP secret and provisioning URI. Treat the response as sensitive and do not cache it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminMfaSetupResponse"
+        "409":
+          description: MFA is already enabled.
+  /v1/admin/mfa/confirm:
+    post:
+      operationId: confirmAdminMfaSetup
+      summary: Confirm authenticator setup and issue one-time recovery codes
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminMfaCodeInput"
+      responses:
+        "200":
+          description: MFA is enabled; recovery codes are returned once and must be saved privately.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminMfaConfirmationResponse"
+        "409":
+          description: Setup is not pending or MFA is already enabled.
+        "422":
+          description: The TOTP code is invalid or expired.
+  /v1/admin/mfa/challenge:
+    post:
+      operationId: challengeAdminMfa
+      summary: Verify a TOTP code or use a one-time recovery code
+      description: Using a recovery code clears the existing factor and recovery codes; a new authenticator must be set up before accessing admin data.
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminMfaChallengeInput"
+      responses:
+        "200":
+          description: The challenge was accepted; recovery-code use returns setup_required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminMfaChallengeResponse"
+        "422":
+          description: The code is invalid, expired, or already used.
   /v1/admin/logout:
     post:
       operationId: adminLogout
@@ -127,6 +204,8 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Review"
+        "428":
+          description: Authenticator setup or verification is required.
   /v1/admin/reviews/{review}:
     delete:
       operationId: deleteAdminReview
@@ -198,6 +277,505 @@ paths:
           description: Password updated.
         "422":
           description: Token expired or input invalid.
+  /v1/admin/career-agent:
+    get:
+      operationId: getCareerAgentSettings
+      summary: Read career-agent policy and runtime controls
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Active policy, controls, and explicit execution blockers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [policy, controls, execution]
+                properties:
+                  policy:
+                    $ref: "#/components/schemas/CareerAgentPolicy"
+                  controls:
+                    $ref: "#/components/schemas/CareerAgentControls"
+                  execution:
+                    type: object
+                    required: [ready, blockers]
+                    properties:
+                      ready:
+                        type: boolean
+                      blockers:
+                        type: array
+                        items:
+                          type: string
+        "401":
+          description: Not signed in.
+  /v1/admin/career-agent/policy:
+    put:
+      operationId: updateCareerAgentPolicy
+      summary: Create a new version of the application policy
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CareerAgentPolicyInput"
+      responses:
+        "200":
+          description: A new active policy version was created.
+        "401":
+          description: Not signed in.
+        "422":
+          description: Policy values are invalid or violate mandatory safeguards.
+  /v1/admin/career-agent/controls:
+    patch:
+      operationId: updateCareerAgentControls
+      summary: Pause or emergency-stop career-agent execution
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CareerAgentControlsInput"
+      responses:
+        "200":
+          description: Runtime controls were updated.
+        "401":
+          description: Not signed in.
+        "422":
+          description: Control values are invalid.
+  /v1/admin/career-agent/sources:
+    get:
+      operationId: listCareerAgentSources
+      summary: List configured Greenhouse job boards
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Configured sources and their health.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sources]
+                properties:
+                  sources:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CareerAgentSource"
+        "401":
+          description: Not signed in.
+    post:
+      operationId: createCareerAgentSource
+      summary: Register a Greenhouse public job board
+      description: Registers a discovery-only source. This does not grant application-submission permission.
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GreenhouseSourceInput"
+      responses:
+        "201":
+          description: The board was registered.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [source]
+                properties:
+                  source:
+                    $ref: "#/components/schemas/CareerAgentSource"
+        "401":
+          description: Not signed in.
+        "422":
+          description: Source input is invalid or the board token is already registered.
+  /v1/admin/career-agent/sources/{source}:
+    patch:
+      operationId: updateCareerAgentSource
+      summary: Enable or disable a job source
+      security:
+        - adminSession: []
+      parameters:
+        - name: source
+          in: path
+          required: true
+          schema:
+            type: integer
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [is_enabled]
+              properties:
+                is_enabled:
+                  type: boolean
+                permission_notes:
+                  type: [string, "null"]
+                  maxLength: 2000
+      responses:
+        "200":
+          description: Source settings were updated.
+        "401":
+          description: Not signed in.
+        "422":
+          description: Source settings are invalid.
+  /v1/admin/career-agent/sources/{source}/sync:
+    post:
+      operationId: syncCareerAgentSource
+      summary: Manually synchronize public Greenhouse listings
+      description: Discovery only. A successful sync never submits an application.
+      security:
+        - adminSession: []
+      parameters:
+        - name: source
+          in: path
+          required: true
+          schema:
+            type: integer
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: Listings were synchronized.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [source, result]
+                properties:
+                  source:
+                    $ref: "#/components/schemas/CareerAgentSource"
+                  result:
+                    type: object
+                    required: [synced, skipped, pagination]
+                    properties:
+                      synced:
+                        type: integer
+                      skipped:
+                        type: integer
+                      pagination:
+                        const: single_response
+        "401":
+          description: Not signed in.
+        "409":
+          description: The source is disabled.
+        "502":
+          description: Greenhouse synchronization failed.
+  /v1/admin/career-agent/jobs:
+    get:
+      operationId: listCareerAgentJobs
+      summary: List discovered jobs and their latest match evaluations
+      security:
+        - adminSession: []
+      parameters:
+        - name: source_id
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Paginated discovered job listings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CareerAgentJobPage"
+        "401":
+          description: Not signed in.
+  /v1/admin/career-agent/cvs:
+    get:
+      operationId: listCareerAgentCvDocuments
+      summary: List private CV document metadata
+      description: Returns metadata for the authenticated administrator's CVs. File contents are never included in this response.
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: CV metadata and the active private-storage mode.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CareerAgentCvDocumentList"
+        "401":
+          description: Not signed in.
+        "428":
+          description: Administrator MFA is required.
+        "503":
+          description: Private CV storage is not configured for this environment.
+    post:
+      operationId: uploadCareerAgentCvDocument
+      summary: Upload and encrypt a private CV
+      description: Accepts PDF or DOCX files up to 4 MB. Uploading stores the document only; it does not parse or submit it.
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, file]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: The encrypted document metadata was created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [document]
+                properties:
+                  document:
+                    $ref: "#/components/schemas/CareerAgentCvDocument"
+        "401":
+          description: Not signed in.
+        "422":
+          description: Invalid name, file type, or file size.
+        "428":
+          description: Administrator MFA is required.
+        "503":
+          description: Private CV storage is not configured or available.
+  /v1/admin/career-agent/cvs/{cv}/download:
+    get:
+      operationId: downloadCareerAgentCvDocument
+      summary: Download a private CV as an attachment
+      description: Requires an MFA-verified admin session. The response is decrypted in memory and is not cached.
+      security:
+        - adminSession: []
+      parameters:
+        - name: cv
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: The original CV file.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+        "401":
+          description: Not signed in.
+        "404":
+          description: CV not found for the current administrator.
+        "428":
+          description: Administrator MFA is required.
+        "503":
+          description: The document's private storage disk is not configured.
+  /v1/admin/career-agent/cvs/{cv}:
+    delete:
+      operationId: deleteCareerAgentCvDocument
+      summary: Permanently delete a private CV
+      security:
+        - adminSession: []
+      parameters:
+        - name: cv
+          in: path
+          required: true
+          schema:
+            type: integer
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: The file and its metadata were deleted.
+        "401":
+          description: Not signed in.
+        "404":
+          description: CV not found for the current administrator.
+        "428":
+          description: Administrator MFA is required.
+        "503":
+          description: The document's private storage disk is not configured.
+  /v1/admin/career-agent/jobs/{job}/evaluate:
+    post:
+      operationId: evaluateCareerAgentJobDryRun
+      summary: Evaluate a job against explicitly verified profile skills
+      description: Stores an explainable keyword-match snapshot. This endpoint cannot prepare or submit an application.
+      security:
+        - adminSession: []
+      parameters:
+        - name: job
+          in: path
+          required: true
+          schema:
+            type: integer
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: The dry-run evaluation and submission blockers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [evaluation, submission_blockers]
+                properties:
+                  evaluation:
+                    $ref: "#/components/schemas/CareerAgentJobEvaluation"
+                  submission_blockers:
+                    type: array
+                    items:
+                      type: string
+        "401":
+          description: Not signed in.
+        "404":
+          description: Job listing not found.
+  /v1/admin/career-agent/profile/skills:
+    get:
+      operationId: listCareerAgentProfileSkills
+      summary: List profile skills and their verification state
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Profile skills. Only verified skills affect matching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [skills, verified_skills_count]
+                properties:
+                  skills:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CareerAgentProfileSkill"
+                  verified_skills_count:
+                    type: integer
+        "401":
+          description: Not signed in.
+    post:
+      operationId: addCareerAgentProfileSkill
+      summary: Add an unverified profile skill
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [skill, evidence_note]
+              properties:
+                skill:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                evidence_note:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+      responses:
+        "201":
+          description: The skill was added in an unverified state.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [skill]
+                properties:
+                  skill:
+                    $ref: "#/components/schemas/CareerAgentProfileSkill"
+        "401":
+          description: Not signed in.
+        "422":
+          description: Input is invalid or the skill already exists.
+  /v1/admin/career-agent/profile/skills/{profileSkill}:
+    patch:
+      operationId: updateCareerAgentProfileSkillVerification
+      summary: Verify or unverify a profile skill
+      security:
+        - adminSession: []
+      parameters:
+        - name: profileSkill
+          in: path
+          required: true
+          schema:
+            type: integer
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [is_verified, evidence_note]
+              properties:
+                is_verified:
+                  type: boolean
+                evidence_note:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+      responses:
+        "200":
+          description: Verification state and evidence were updated.
+        "401":
+          description: Not signed in.
+        "422":
+          description: Evidence reference is missing or invalid.
+    delete:
+      operationId: deleteCareerAgentProfileSkill
+      summary: Remove a profile skill
+      security:
+        - adminSession: []
+      parameters:
+        - name: profileSkill
+          in: path
+          required: true
+          schema:
+            type: integer
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: The skill was removed. Existing evaluation snapshots are retained.
+        "401":
+          description: Not signed in.
 components:
   securitySchemes:
     adminSession:
@@ -229,6 +807,118 @@ components:
         version:
           type: integer
           const: 1
+    AdminAuthResponse:
+      type: object
+      required: [user, mfa_status]
+      properties:
+        user:
+          type: object
+          required: [name, email]
+          properties:
+            name:
+              type: string
+            email:
+              type: string
+              format: email
+        mfa_status:
+          type: string
+          enum: [setup_required, challenge_required, verified]
+    AdminMfaSetupResponse:
+      type: object
+      required: [secret, otpauth_uri, account, issuer]
+      properties:
+        secret:
+          type: string
+          description: Sensitive TOTP secret. Returned only for pending setup.
+        otpauth_uri:
+          type: string
+          format: uri
+          description: Sensitive provisioning URI containing the TOTP secret.
+        account:
+          type: string
+          format: email
+        issuer:
+          type: string
+    AdminMfaCodeInput:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          pattern: '^[0-9]{6}$'
+    AdminMfaChallengeInput:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [code]
+          properties:
+            code:
+              type: string
+              pattern: '^[0-9]{6}$'
+        - type: object
+          additionalProperties: false
+          required: [recovery_code]
+          properties:
+            recovery_code:
+              type: string
+              pattern: '^[A-Fa-f0-9]{24}$'
+    AdminMfaConfirmationResponse:
+      type: object
+      required: [mfa_status, recovery_codes]
+      properties:
+        mfa_status:
+          type: string
+          const: verified
+        recovery_codes:
+          type: array
+          minItems: 10
+          maxItems: 10
+          items:
+            type: string
+            pattern: '^[A-F0-9]{24}$'
+    AdminMfaChallengeResponse:
+      type: object
+      required: [mfa_status]
+      properties:
+        mfa_status:
+          type: string
+          enum: [setup_required, verified]
+        message:
+          type: string
+    CareerAgentCvDocumentList:
+      type: object
+      required: [documents, storage_mode]
+      properties:
+        documents:
+          type: array
+          items:
+            $ref: "#/components/schemas/CareerAgentCvDocument"
+        storage_mode:
+          type: string
+          enum: [development_local, private_object_storage]
+    CareerAgentCvDocument:
+      type: object
+      required: [id, name, original_filename, mime_type, size_bytes, created_at]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        original_filename:
+          type: string
+        mime_type:
+          type: string
+          enum:
+            - application/pdf
+            - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+        size_bytes:
+          type: integer
+          minimum: 1
+          maximum: 4194304
+        created_at:
+          type: string
+          format: date-time
     ReviewInput:
       type: object
       additionalProperties: false
@@ -260,3 +950,267 @@ components:
             date:
               type: string
               format: date-time
+    CareerAgentPolicyInput:
+      type: object
+      required:
+        - minimum_match_score
+        - minimum_employer_verification
+        - maximum_applications_per_day
+        - duplicate_prevention_enabled
+        - automatic_cv_selection_enabled
+        - automatic_cover_letter_generation_enabled
+        - automatic_submission_enabled
+        - sensitive_question_handling
+        - unsupported_method_handling
+        - whatsapp_alerts_enabled
+        - email_alerts_enabled
+      properties:
+        minimum_match_score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        minimum_employer_verification:
+          type: string
+          enum: [verified_only, verified_or_sufficiently_evidenced]
+        maximum_applications_per_day:
+          type: integer
+          minimum: 1
+          maximum: 50
+        duplicate_prevention_enabled:
+          type: boolean
+          const: true
+        automatic_cv_selection_enabled:
+          type: boolean
+        automatic_cover_letter_generation_enabled:
+          type: boolean
+        automatic_submission_enabled:
+          type: boolean
+        sensitive_question_handling:
+          type: string
+          const: manual_exception
+        unsupported_method_handling:
+          type: string
+          const: manual_exception
+        whatsapp_alerts_enabled:
+          type: boolean
+        email_alerts_enabled:
+          type: boolean
+    CareerAgentPolicy:
+      allOf:
+        - $ref: "#/components/schemas/CareerAgentPolicyInput"
+        - type: object
+          required: [version, updated_at]
+          properties:
+            version:
+              type: integer
+            updated_at:
+              type: string
+              format: date-time
+    CareerAgentControls:
+      type: object
+      required: [is_paused, emergency_stop, updated_at]
+      properties:
+        is_paused:
+          type: boolean
+        emergency_stop:
+          type: boolean
+        updated_at:
+          type: [string, "null"]
+          format: date-time
+    CareerAgentControlsInput:
+      type: object
+      additionalProperties: false
+      required: [is_paused, emergency_stop]
+      properties:
+        is_paused:
+          type: boolean
+        emergency_stop:
+          type: boolean
+    GreenhouseSourceInput:
+      type: object
+      additionalProperties: false
+      required: [company_name, board_token]
+      properties:
+        company_name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        board_token:
+          type: string
+          minLength: 1
+          maxLength: 120
+          pattern: "^[A-Za-z0-9_-]+$"
+        permission_notes:
+          type: [string, "null"]
+          maxLength: 2000
+    CareerAgentSource:
+      type: object
+      required:
+        - id
+        - provider
+        - company_name
+        - permission_notes
+        - is_enabled
+        - health_status
+        - last_synced_at
+        - last_sync_error
+        - jobs_count
+      properties:
+        id:
+          type: integer
+        provider:
+          type: string
+          const: greenhouse
+        company_name:
+          type: string
+        permission_notes:
+          type: [string, "null"]
+        is_enabled:
+          type: boolean
+        health_status:
+          type: string
+        last_synced_at:
+          type: [string, "null"]
+          format: date-time
+        last_sync_error:
+          type: [string, "null"]
+        jobs_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+    CareerAgentProfileSkill:
+      type: object
+      required: [id, skill, evidence_note, is_verified, verified_at, created_at]
+      properties:
+        id:
+          type: integer
+        skill:
+          type: string
+        evidence_note:
+          type: string
+        is_verified:
+          type: boolean
+        verified_at:
+          type: [string, "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    CareerAgentJobEvaluation:
+      type: object
+      required:
+        - id
+        - score
+        - minimum_match_score
+        - policy_version
+        - verified_skill_count
+        - profile_skills_snapshot
+        - matched_evidence
+        - missing_skills
+        - outcome
+        - reasons
+        - submission_state
+        - evaluated_at
+      properties:
+        id:
+          type: integer
+        score:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 100
+        minimum_match_score:
+          type: integer
+        policy_version:
+          type: integer
+        verified_skill_count:
+          type: integer
+        profile_skills_snapshot:
+          type: array
+          items:
+            type: string
+        matched_evidence:
+          type: array
+          items:
+            type: object
+            required: [skill, found_in]
+            properties:
+              skill:
+                type: string
+              found_in:
+                type: array
+                items:
+                  type: string
+                  enum: [title, description, department, office]
+        missing_skills:
+          type: array
+          items:
+            type: string
+        outcome:
+          type: string
+          enum: [profile_incomplete, below_minimum_match_score, meets_minimum_match_score]
+        reasons:
+          type: array
+          items:
+            type: string
+        submission_state:
+          type: string
+          const: dry_run_only
+        evaluated_at:
+          type: string
+          format: date-time
+        is_stale:
+          type: boolean
+    CareerAgentJob:
+      type: object
+      required: [id, provider_job_id, company_name, title, absolute_url, synced_at, evaluation]
+      properties:
+        id:
+          type: integer
+        provider_job_id:
+          type: string
+        company_name:
+          type: string
+        title:
+          type: string
+        location:
+          type: [string, "null"]
+        absolute_url:
+          type: string
+          format: uri
+        content_text:
+          type: [string, "null"]
+        departments:
+          type: [array, "null"]
+          items:
+            type: string
+        offices:
+          type: [array, "null"]
+          items:
+            type: string
+        external_updated_at:
+          type: [string, "null"]
+          format: date-time
+        synced_at:
+          type: string
+          format: date-time
+        evaluation:
+          oneOf:
+            - $ref: "#/components/schemas/CareerAgentJobEvaluation"
+            - type: "null"
+    CareerAgentJobPage:
+      type: object
+      required: [data, current_page, last_page, per_page, total]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/CareerAgentJob"
+        current_page:
+          type: integer
+        last_page:
+          type: integer
+        per_page:
+          type: integer
+        total:
+          type: integer

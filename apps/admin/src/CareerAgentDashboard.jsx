@@ -9,6 +9,8 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { adminApi } from "./api.js";
+import CareerAgentSources from "./CareerAgentSources.jsx";
+import CareerAgentDocuments from "./CareerAgentDocuments.jsx";
 
 const editablePolicyFields = [
   "minimum_match_score",
@@ -191,8 +193,9 @@ export default function CareerAgentDashboard() {
                   ))}
                 </ul>
                 <p className="mt-4 rounded-lg bg-gray-50 p-3 text-xs leading-5 text-gray-600">
-                  Saving these preferences does not activate integrations. No job sources or
-                  application adapters are connected yet.
+                  Greenhouse discovery is available below. Application submission and background
+                  processing remain unavailable. CV documents below are private storage only and are
+                  not processed.
                 </p>
               </div>
 
@@ -354,6 +357,8 @@ export default function CareerAgentDashboard() {
             Career-agent settings were not returned by the API. No policy changes have been applied.
           </div>
         )}
+        {!isLoading && <CareerAgentDocuments />}
+        {!isLoading && <CareerAgentSources />}
     </main>
   );
 }

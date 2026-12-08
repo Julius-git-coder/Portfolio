@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\AdminMfaStatus;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,7 +21,7 @@ class AdminAuthController extends Controller
             ->header('Cache-Control', 'no-store, private');
     }
 
-    public function login(Request $request): JsonResponse
+    public function login(Request $request, AdminMfaStatus $mfaStatus): JsonResponse
     {
         $credentials = $request->validate([
             'email' => ['required', 'email'],
@@ -34,6 +35,7 @@ class AdminAuthController extends Controller
             return response()->json(['message' => 'The provided credentials are invalid.'], 422);
         }
 
+        $request->session()->forget('admin_mfa_verified_at');
         $request->session()->regenerate();
         $user = $request->user();
 
@@ -42,16 +44,18 @@ class AdminAuthController extends Controller
                 'name' => $user->name,
                 'email' => $user->email,
             ],
+            'mfa_status' => $mfaStatus->for($request),
         ])->header('Cache-Control', 'no-store, private');
     }
 
-    public function session(Request $request): JsonResponse
+    public function session(Request $request, AdminMfaStatus $mfaStatus): JsonResponse
     {
         return response()->json([
             'user' => [
                 'name' => $request->user()->name,
                 'email' => $request->user()->email,
             ],
+            'mfa_status' => $mfaStatus->for($request),
         ])->header('Cache-Control', 'no-store, private');
     }
 

@@ -29,15 +29,40 @@ reset emails can be delivered. The default local mail transport logs messages.
 - `GET /api/v1/reviews` and `POST /api/v1/reviews` are public.
 - `POST /api/v1/admin/login`, `POST /api/v1/admin/logout`, and
   `GET /api/v1/admin/session` manage administrator sessions.
+- `POST /api/v1/admin/mfa/setup`, `/mfa/confirm`, and `/mfa/challenge` set up
+  and verify authenticator-app MFA after password sign-in.
 - `GET /api/v1/admin/reviews` and `DELETE /api/v1/admin/reviews/{id}` require
-  an authenticated administrator session.
+  an authenticated administrator session with MFA verified.
 - `/api/v1/admin/password/forgot` and `/api/v1/admin/password/reset` support
   password recovery.
 - `GET /api/v1/admin/career-agent` reads the active policy, controls, and
   execution readiness.
+- `/api/v1/admin/career-agent/cvs` supports private CV upload, listing,
+  download, and deletion for the authenticated MFA-verified administrator.
 - `PUT /api/v1/admin/career-agent/policy` creates a versioned policy.
 - `PATCH /api/v1/admin/career-agent/controls` updates pause and emergency-stop
-  controls. All career-agent routes require an authenticated administrator.
+  controls. Career-agent data routes also require MFA verification.
+
+MFA is required before any administrator data route is available. Sign-in and
+session responses report `setup_required`, `challenge_required`, or `verified`.
+TOTP secrets are encrypted at rest; recovery codes are shown once and stored as
+hashes. TOTP counters prevent code replay. Using a recovery code invalidates the
+old factor and requires authenticator setup again. Verified MFA sessions expire
+after 12 hours.
+
+CV document management accepts PDF and DOCX files up to 4 MB. File contents,
+document names, and original filenames are encrypted with Laravel's `APP_KEY`;
+downloads require the admin session and are sent as attachments. Upload,
+download, and deletion events are audited without recording filenames. CVs are
+not parsed or submitted. Local development uses the non-public Laravel local
+disk; production storage is disabled until a private object-storage disk is
+explicitly configured with `CAREER_AGENT_CV_STORAGE_DISK`. The production API
+rejects local-disk CV operations; non-development environments require an
+S3-compatible private disk. Preserve `APP_KEY` backups and configure old
+keys through `APP_PREVIOUS_KEYS` before planned key rotation; losing all keys
+that encrypted stored files makes them unrecoverable. Changing storage disks
+does not migrate existing CVs; do not move local development records into
+production without a separately secured migration.
 
 The API uses CSRF-protected Laravel sessions. The Vercel proxy forwards the
 session cookie and must be configured with `PORTFOLIO_API_ORIGIN`, the HTTPS
@@ -47,9 +72,60 @@ origin of this API. API response contracts and OpenAPI specs are in
 ## Autonomous career agent (planned)
 
 > **Planning only:** the career-agent functionality below has not been
-> implemented as an operational job-application service. The API currently
-> supports policy settings and pause/stop controls only; no job sources,
-> application adapters, or background agent are connected.
+> implemented as an operational job-application service. The API supports
+> policy settings and pause/stop controls, manual Greenhouse public-listing
+> discovery, and a non-submitting match dry run. No application adapters or
+> background agent are connected.
+
+### Current implementation status: discovery and match dry run
+
+The admin Career Agent page can register Greenhouse board tokens and manually
+sync public listings through the documented, unauthenticated Job Board API at
+`https://boards-api.greenhouse.io/v1/boards/{board_token}/jobs`. Source health,
+sync timestamps, sanitized listing text, and audit events are stored in the
+API database. Greenhouse returns a board's listings in one response; it does
+not expose page/cursor controls through this endpoint. The connector reports
+that limitation as `single_response`; the admin listings view is separately
+paginated. Transient connection failures, HTTP 429, and server errors receive
+bounded retries. Redirects are disabled, the remote host is fixed, and only a
+validated board token is accepted. A Greenhouse `Retry-After` delay longer
+than five seconds is surfaced for a later retry instead of being ignored.
+
+Admin-only endpoints:
+
+- `GET /api/v1/admin/career-agent/sources`
+- `POST /api/v1/admin/career-agent/sources`
+- `PATCH /api/v1/admin/career-agent/sources/{source}`
+- `POST /api/v1/admin/career-agent/sources/{source}/sync`
+- `GET /api/v1/admin/career-agent/jobs`
+- `GET /api/v1/admin/career-agent/profile/skills`
+- `POST /api/v1/admin/career-agent/profile/skills`
+- `PATCH /api/v1/admin/career-agent/profile/skills/{profileSkill}`
+- `DELETE /api/v1/admin/career-agent/profile/skills/{profileSkill}`
+- `POST /api/v1/admin/career-agent/jobs/{job}/evaluate`
+
+Add a source with `company_name`, `board_token`, and optional
+`permission_notes`. Syncs only discover and store public listing data. The
+returned Greenhouse application links are for viewing on the provider's site;
+this integration does not submit applications and does not infer submission
+permission from public listing access. Automatic discovery scheduling,
+employer verification, CV/profile document storage, generated application
+materials, and application adapters remain unimplemented. Source and listing
+records are retained until their source is explicitly removed from the
+database; no source-deletion interface is provided yet.
+
+The admin page also supports a bounded matching dry run. Skills are entered
+manually with an evidence reference and do not affect results until explicitly
+verified. The evaluator checks case-insensitive, whole-phrase occurrences in
+the job title, description, department, and office fields; each verified skill
+has equal weight. Its score and matched-field evidence are stored with profile
+and policy snapshots. Changes to the listing, verified skills, or match
+threshold mark the stored evaluation stale. This is a keyword triage signal,
+not an eligibility decision. It does not read CV files, generate cover
+letters/answers, or prepare or submit applications.
+Evaluation snapshots retain the verified skill terms used for each run even
+after a skill is removed from the current profile; retention/deletion controls
+for evaluation history are not implemented yet.
 
 ### Architecture
 
@@ -139,9 +215,12 @@ health; employers and verification evidence; job listings and explainable
 match scores; versioned policies; applications, submission attempts, agent
 runs, and append-only application events; authorized mailbox connections;
 communication classifications; notification preferences and deliveries.
-Uploaded CV files belong in private encrypted object storage, not public
-portfolio assets. LangGraph checkpoints are execution state, separate from
-Laravel's canonical business records.
+Uploaded CV files are encrypted with the API's `APP_KEY` before they reach a
+private storage disk; they must never be placed in public portfolio assets.
+Development currently uses Laravel's private local disk. Production requires a
+configured private object-storage disk with public access blocked. LangGraph
+checkpoints are execution state, separate from Laravel's canonical business
+records.
 
 Application states must distinguish preparation, attempt, submission, and
 confirmation:
@@ -185,11 +264,16 @@ communications and interview preparation; and agent/queue/audit operations.
 
 1. Establish provider permissions, hosting, mailbox/notification choices, and
    the verified profile/CV source of truth.
-2. Add dashboard foundation, secure access, profile and policy versioning,
-   audit events, pause/resume, and emergency stop.
-3. Implement and test official discovery connectors; release discovery-only.
-4. Add explainable matching and grounded application preparation; validate in
-   dry-run without external submissions.
+2. Initial dashboard foundation, policy versioning, audit events, pause/resume,
+   emergency stop, manual skill verification, mandatory administrator MFA, and
+   encrypted local-development CV management are implemented. Production object
+   storage configuration and a documented retention policy remain before
+   production CV storage.
+3. Greenhouse public discovery is implemented as a manual, discovery-only
+   connector; additional official connectors and automated scheduling remain.
+4. Explainable keyword match evaluation is implemented in dry-run. CV parsing,
+   verified profile extraction, document selection, and application preparation
+   remain pending further validation.
 5. Add one permitted application adapter at a time. Test policy gates,
    idempotency, daily limits, response evidence, reconciliation, and emergency
    stop before enabling autonomous submissions. Once enabled, qualifying

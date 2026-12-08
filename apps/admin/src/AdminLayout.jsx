@@ -84,7 +84,7 @@ function SidebarContent({ activeSection, onNavigate, onLogout, closeMobile }) {
         <div className="rounded-xl border border-amber-400/20 bg-amber-400/10 p-3">
           <p className="text-xs font-semibold text-amber-200">Agent setup</p>
           <p className="mt-1 text-xs leading-5 text-slate-400">
-            Job sources and submission adapters are not connected.
+            Greenhouse discovery is available; application submission is not enabled.
           </p>
         </div>
         <Link

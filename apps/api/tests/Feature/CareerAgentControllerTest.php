@@ -134,7 +134,12 @@ class CareerAgentControllerTest extends TestCase
     private function signInAdmin(): User
     {
         $admin = User::factory()->create(['is_admin' => true]);
+        $admin->forceFill([
+            'two_factor_secret' => 'feature-test-secret',
+            'two_factor_confirmed_at' => now(),
+        ])->save();
         $this->actingAs($admin);
+        $this->withSession(['admin_mfa_verified_at' => now()->timestamp]);
 
         return $admin;
     }

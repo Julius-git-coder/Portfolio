@@ -1,7 +1,12 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AdminAuthController;
+use App\Http\Controllers\Api\V1\AdminMfaController;
 use App\Http\Controllers\Api\V1\CareerAgentController;
+use App\Http\Controllers\Api\V1\CareerAgentCvController;
+use App\Http\Controllers\Api\V1\CareerAgentMatchController;
+use App\Http\Controllers\Api\V1\CareerAgentProfileController;
+use App\Http\Controllers\Api\V1\CareerAgentSourceController;
 use App\Http\Controllers\Api\V1\ReviewController;
 use Illuminate\Support\Facades\Route;
 
@@ -23,10 +28,30 @@ Route::middleware('web')->group(function (): void {
     Route::middleware(['auth:web', 'admin'])->prefix('/v1/admin')->group(function (): void {
         Route::get('/session', [AdminAuthController::class, 'session']);
         Route::post('/logout', [AdminAuthController::class, 'logout']);
-        Route::get('/reviews', [ReviewController::class, 'adminIndex']);
-        Route::delete('/reviews/{review}', [ReviewController::class, 'destroy']);
-        Route::get('/career-agent', [CareerAgentController::class, 'show']);
-        Route::put('/career-agent/policy', [CareerAgentController::class, 'updatePolicy']);
-        Route::patch('/career-agent/controls', [CareerAgentController::class, 'updateControls']);
+        Route::post('/mfa/setup', [AdminMfaController::class, 'setup'])->middleware('throttle:5,1');
+        Route::post('/mfa/confirm', [AdminMfaController::class, 'confirm'])->middleware('throttle:5,1');
+        Route::post('/mfa/challenge', [AdminMfaController::class, 'challenge'])->middleware('throttle:5,1');
+
+        Route::middleware('admin.mfa')->group(function (): void {
+            Route::get('/reviews', [ReviewController::class, 'adminIndex']);
+            Route::delete('/reviews/{review}', [ReviewController::class, 'destroy']);
+            Route::get('/career-agent', [CareerAgentController::class, 'show']);
+            Route::put('/career-agent/policy', [CareerAgentController::class, 'updatePolicy']);
+            Route::patch('/career-agent/controls', [CareerAgentController::class, 'updateControls']);
+            Route::get('/career-agent/sources', [CareerAgentSourceController::class, 'index']);
+            Route::post('/career-agent/sources', [CareerAgentSourceController::class, 'store']);
+            Route::patch('/career-agent/sources/{source}', [CareerAgentSourceController::class, 'update']);
+            Route::post('/career-agent/sources/{source}/sync', [CareerAgentSourceController::class, 'sync']);
+            Route::get('/career-agent/jobs', [CareerAgentSourceController::class, 'jobs']);
+            Route::get('/career-agent/profile/skills', [CareerAgentProfileController::class, 'index']);
+            Route::post('/career-agent/profile/skills', [CareerAgentProfileController::class, 'store']);
+            Route::patch('/career-agent/profile/skills/{profileSkill}', [CareerAgentProfileController::class, 'update']);
+            Route::delete('/career-agent/profile/skills/{profileSkill}', [CareerAgentProfileController::class, 'destroy']);
+            Route::post('/career-agent/jobs/{job}/evaluate', [CareerAgentMatchController::class, 'evaluate']);
+            Route::get('/career-agent/cvs', [CareerAgentCvController::class, 'index']);
+            Route::post('/career-agent/cvs', [CareerAgentCvController::class, 'store'])->middleware('throttle:10,1');
+            Route::get('/career-agent/cvs/{cv}/download', [CareerAgentCvController::class, 'download']);
+            Route::delete('/career-agent/cvs/{cv}', [CareerAgentCvController::class, 'destroy']);
+        });
     });
 });

@@ -38,6 +38,15 @@ return [
             'report' => false,
         ],
 
+        'career_agent_private' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/career-agent'),
+            'visibility' => 'private',
+            'serve' => false,
+            'throw' => true,
+            'report' => true,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Review;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
 class ReviewsTest extends TestCase
@@ -51,15 +52,26 @@ class ReviewsTest extends TestCase
         $this->deleteJson("/api/v1/admin/reviews/{$review->id}")
             ->assertUnauthorized();
 
-        User::factory()->create([
+        $admin = User::factory()->create([
             'email' => 'admin@example.com',
             'password' => 'correct horse battery staple',
             'is_admin' => true,
         ]);
+        $google2fa = app(Google2FA::class);
+        $secret = $google2fa->generateSecretKey();
+        $admin->forceFill([
+            'two_factor_secret' => $secret,
+            'two_factor_confirmed_at' => now(),
+            'two_factor_last_used_at' => $google2fa->getTimestamp() - 1,
+        ])->save();
         $this->postJson('/api/v1/admin/login', [
             'email' => 'admin@example.com',
             'password' => 'correct horse battery staple',
-        ])->assertOk();
+        ])->assertOk()->assertJsonPath('mfa_status', 'challenge_required');
+
+        $this->postJson('/api/v1/admin/mfa/challenge', [
+            'code' => $google2fa->getCurrentOtp($secret),
+        ])->assertOk()->assertJsonPath('mfa_status', 'verified');
 
         $this->deleteJson("/api/v1/admin/reviews/{$review->id}")
             ->assertOk();

@@ -17,6 +17,15 @@ class CareerAgentController extends Controller
     {
         $policy = $this->activePolicy();
         $control = $this->control();
+        $cvStorageDisk = config('career_agent.cv_storage_disk');
+        $cvStorageConfig = is_string($cvStorageDisk)
+            ? config("filesystems.disks.{$cvStorageDisk}")
+            : null;
+        $cvBlocker = ! is_array($cvStorageConfig) || ! isset($cvStorageConfig['driver'])
+            ? 'Private CV storage is not configured.'
+            : ($cvStorageConfig['driver'] === 'local'
+                ? 'Production private object storage is not configured for CVs.'
+                : 'CV-grounded document selection and verified application answers are not implemented.');
 
         return response()->json([
             'policy' => $this->policyData($policy),
@@ -24,7 +33,9 @@ class CareerAgentController extends Controller
             'execution' => [
                 'ready' => false,
                 'blockers' => [
-                    'Official job-source connectors and permitted application adapters are not configured.',
+                    'No permitted application-submission adapter is connected.',
+                    $cvBlocker,
+                    'The background scheduler and agent worker are not configured.',
                 ],
             ],
         ])->header('Cache-Control', 'no-store, private');
