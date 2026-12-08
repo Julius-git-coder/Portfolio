@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Shield,
   Lock,
   Trash2,
   Star,
@@ -11,7 +10,6 @@ import {
   ExternalLink,
   AlertTriangle,
   CheckCircle2,
-  LogOut,
   RefreshCw,
   Sparkles,
   Quote,
@@ -19,6 +17,8 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { adminApi, refreshCsrfToken } from "./api.js";
+import AdminLayout from "./AdminLayout.jsx";
+import CareerAgentDashboard from "./CareerAgentDashboard.jsx";
 
 const formatDate = (date) => {
   if (!date) return "Recently";
@@ -71,6 +71,7 @@ const AdminReviews = () => {
   const [reviewToDelete, setReviewToDelete] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
+  const [showCareerAgent, setShowCareerAgent] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -222,9 +223,11 @@ const AdminReviews = () => {
       await refreshCsrfToken();
       setIsAuthenticated(false);
       setReviews([]);
+      return true;
     } catch (error) {
       console.error("Admin sign-out failed:", error);
       setToastMessage("Unable to sign out. Please try again.");
+      return false;
     }
   };
 
@@ -439,52 +442,17 @@ const AdminReviews = () => {
 
   // Authenticated Admin Dashboard
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900 pb-20">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-purple-600 flex items-center justify-center text-white shadow-sm">
-              <Shield className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="font-bold text-gray-900 block leading-tight">
-                Reviews Manager
-              </span>
-              <span className="text-xs text-emerald-600 font-medium flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                Admin Authenticated
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <Link
-              to="/"
-              className="text-xs sm:text-sm font-semibold text-gray-600 hover:text-blue-600 px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors inline-flex items-center gap-1.5"
-            >
-              <ExternalLink className="w-4 h-4" />
-              View Site
-            </Link>
-            <Link
-              to="/review"
-              className="text-xs sm:text-sm font-semibold text-gray-600 hover:text-blue-600 px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors hidden sm:inline-flex items-center gap-1.5"
-            >
-              Public Reviews
-            </Link>
-            <button
-              onClick={handleLogout}
-              className="text-xs sm:text-sm font-semibold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-3 py-2 rounded-lg transition-colors inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-              Sign Out
-            </button>
-          </div>
-        </div>
-      </header>
-
+    <AdminLayout
+      activeSection={showCareerAgent ? "career-agent" : "reviews"}
+      onNavigate={(section) => setShowCareerAgent(section === "career-agent")}
+      onLogout={handleLogout}
+    >
+      {showCareerAgent ? (
+        <CareerAgentDashboard />
+      ) : (
+        <>
       {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
+      <main className="mx-auto w-full max-w-7xl pt-2">
         {/* Header Title */}
         <div className="mb-8">
           <h1 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
@@ -782,7 +750,9 @@ const AdminReviews = () => {
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+        </>
+      )}
+    </AdminLayout>
   );
 };
 

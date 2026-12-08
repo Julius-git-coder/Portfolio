@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AdminAuthController;
+use App\Http\Controllers\Api\V1\CareerAgentController;
 use App\Http\Controllers\Api\V1\ReviewController;
 use Illuminate\Support\Facades\Route;
 
@@ -24,5 +25,8 @@ Route::middleware('web')->group(function (): void {
         Route::post('/logout', [AdminAuthController::class, 'logout']);
         Route::get('/reviews', [ReviewController::class, 'adminIndex']);
         Route::delete('/reviews/{review}', [ReviewController::class, 'destroy']);
+        Route::get('/career-agent', [CareerAgentController::class, 'show']);
+        Route::put('/career-agent/policy', [CareerAgentController::class, 'updatePolicy']);
+        Route::patch('/career-agent/controls', [CareerAgentController::class, 'updateControls']);
     });
 });

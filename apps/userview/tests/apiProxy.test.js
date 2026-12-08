@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import handler from "../api/v1/[...path].js";
+import handler from "../api/v1/index.js";
 
 function createResponse() {
   return {

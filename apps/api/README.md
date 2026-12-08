@@ -1,8 +1,8 @@
 # Portfolio API
 
-Laravel 13 API for administrator sessions and portfolio reviews. Versioned
-routes are served under `/api/v1`; the Vercel-facing same-origin proxy and
-portfolio chat function are owned by `apps/userview/api`.
+Laravel 13 API for administrator sessions, portfolio reviews, and career-agent
+policy controls. Versioned routes are served under `/api/v1`; the Vercel-facing
+same-origin proxy and portfolio chat function are owned by `apps/userview/api`.
 
 ## Database and administrator setup
 
@@ -33,8 +33,173 @@ reset emails can be delivered. The default local mail transport logs messages.
   an authenticated administrator session.
 - `/api/v1/admin/password/forgot` and `/api/v1/admin/password/reset` support
   password recovery.
+- `GET /api/v1/admin/career-agent` reads the active policy, controls, and
+  execution readiness.
+- `PUT /api/v1/admin/career-agent/policy` creates a versioned policy.
+- `PATCH /api/v1/admin/career-agent/controls` updates pause and emergency-stop
+  controls. All career-agent routes require an authenticated administrator.
 
 The API uses CSRF-protected Laravel sessions. The Vercel proxy forwards the
 session cookie and must be configured with `PORTFOLIO_API_ORIGIN`, the HTTPS
 origin of this API. API response contracts and OpenAPI specs are in
 `contracts/`.
+
+## Autonomous career agent (planned)
+
+> **Planning only:** the career-agent functionality below has not been
+> implemented as an operational job-application service. The API currently
+> supports policy settings and pause/stop controls only; no job sources,
+> application adapters, or background agent are connected.
+
+### Architecture
+
+- `apps/admin` will provide the secure career-agent dashboard.
+- Laravel in `apps/api` remains the control plane and source of truth for
+  application policy, candidate data, jobs, applications, and audit history.
+  PostgreSQL stores domain state; Laravel Scheduler dispatches work to Laravel
+  Queues backed by Redis.
+- A separately run TypeScript/LangGraph worker will live under the API app
+  boundary (proposed location: `apps/api/agent`). This keeps the repository at
+  three top-level apps while isolating AI orchestration from the PHP API.
+  LangGraph manages resumable agent runs; it does not own policy decisions or
+  application state transitions.
+- `apps/userview` remains the public portfolio and does not receive agent or
+  provider credentials.
+- n8n is optional for bounded notifications or external workflow glue. Laravel
+  remains authoritative; n8n must not make application eligibility decisions
+  or submit applications outside the policy engine.
+
+Production needs persistent PostgreSQL and Redis, plus running Laravel
+Scheduler/queue workers and the LangGraph worker. Vercel can serve the
+frontends and proxy API requests, but is not the background-worker host.
+
+### Autonomous application policy
+
+Ordinary applications that pass every configured check are submitted
+automatically; there is no per-application approval step. Initial policy
+defaults:
+
+- Minimum match score: **80/100**.
+- Employer: verified or meets a documented legitimacy-evidence threshold.
+- Maximum: **10 external submission attempts per day**.
+- Duplicate prevention, automatic CV selection, cover-letter generation, and
+  permitted automatic submission: **enabled**.
+- Sensitive questions and unsupported methods: **exception queue**.
+- WhatsApp and email alerts: enabled only when the corresponding integration
+  is configured and authorized.
+- Search intervals are configurable and must respect source rate limits.
+
+The policy must be versioned and editable in the admin dashboard. Laravel
+rechecks the active policy immediately before submission, including the daily
+limit and emergency-stop state. Ambiguous external attempts count against the
+limit until reconciled.
+
+The agent may only use verified professional-profile facts and approved CVs.
+It must not invent qualifications, work history, achievements, legal
+declarations, or work-authorization answers. Sensitive/legal declarations,
+missing facts, suspicious employers, uncertain duplicates, unsupported
+automation, CAPTCHA/MFA, and access restrictions require an exception and
+notification. No application fees, banking credentials, passwords, offer
+acceptance, or legally binding signatures are permitted.
+
+### Official sources and connector contract
+
+Discovery is limited to official company career pages, company-published
+feeds, and documented, permitted ATS/company integrations (initial candidates:
+Greenhouse, Lever, and Ashby). Do not use random aggregators, unauthorized
+scraping, or anti-bot circumvention. Public listing access does not imply
+permission to submit applications.
+
+Each source connector must record its identity, documentation/terms notes,
+authentication requirements, rate limits, API capabilities, health, and last
+successful sync. Discovery and application submission capabilities are
+verified and represented separately. Connectors must support pagination,
+cursors, rate-limit handling, safe retries, and source-health reporting.
+Provider permissions and current documentation must be verified before
+enabling each integration.
+
+### Application adapter contract
+
+Adapters share a common interface but are provider-specific. Each declares
+supported discovery/submission methods, required authorization, fields and
+documents, rate limits, retryable and terminal errors, response format, and
+what evidence proves acceptance. Submission uses an idempotency key and
+duplicate checks. Store sanitized request/response metadata and confirmation
+evidence; do not retain credentials or unnecessary sensitive payloads.
+
+Never fall back to browser automation or another undocumented method. If an
+adapter cannot establish reliable acceptance, record an unknown/exception
+outcome rather than a successful submission, and reconcile before retrying.
+
+### Data and application lifecycle
+
+Proposed PostgreSQL records include versioned career profiles and verified
+facts; private CV metadata and document versions; official sources and source
+health; employers and verification evidence; job listings and explainable
+match scores; versioned policies; applications, submission attempts, agent
+runs, and append-only application events; authorized mailbox connections;
+communication classifications; notification preferences and deliveries.
+Uploaded CV files belong in private encrypted object storage, not public
+portfolio assets. LangGraph checkpoints are execution state, separate from
+Laravel's canonical business records.
+
+Application states must distinguish preparation, attempt, submission, and
+confirmation:
+
+```text
+discovered → evaluated → prepared → attempting
+                                  ├─→ submitted → confirmed
+                                  ├─→ submission_unknown → reconcile/exception
+                                  └─→ failed
+```
+
+Only adapter-defined reliable acceptance evidence can produce `submitted`.
+An independent portal or email confirmation may advance it to `confirmed`.
+Network timeouts or unclear responses are `submission_unknown`; they must
+never be reported as success or blindly retried.
+
+### Communications, security, and privacy
+
+Email monitoring is limited to the explicitly authorized mailbox and
+configured labels/folders, using read-only authorization. Classify
+confirmations, recruiter replies, shortlists, interviews, assessments,
+rejections, and offers with confidence and supporting evidence. Only clear
+evidence may trigger a confirmed shortlist/interview package; uncertain
+messages go to review. WhatsApp notifications must use an official authorized
+provider.
+
+Keep credentials and OAuth tokens server-side and encrypted. Require secure
+administrator access (including MFA before sensitive profile/mailbox data is
+enabled), least-privilege provider scopes, audit events, data minimization,
+retention/deletion rules, and backups. Treat job listings and email contents as
+untrusted input; model output cannot override deterministic Laravel policy
+checks or invoke arbitrary actions. Never log secrets or unnecessary personal
+data.
+
+### Dashboard and delivery roadmap
+
+Dashboard sections: overview with pause/resume and emergency stop; jobs and
+match evidence; applications and their distinct states; exception queue;
+verified profile/CVs; source permissions and health; editable policy;
+communications and interview preparation; and agent/queue/audit operations.
+
+1. Establish provider permissions, hosting, mailbox/notification choices, and
+   the verified profile/CV source of truth.
+2. Add dashboard foundation, secure access, profile and policy versioning,
+   audit events, pause/resume, and emergency stop.
+3. Implement and test official discovery connectors; release discovery-only.
+4. Add explainable matching and grounded application preparation; validate in
+   dry-run without external submissions.
+5. Add one permitted application adapter at a time. Test policy gates,
+   idempotency, daily limits, response evidence, reconciliation, and emergency
+   stop before enabling autonomous submissions. Once enabled, qualifying
+   applications do not require individual approval.
+6. Add explicitly authorized mailbox monitoring and email/WhatsApp alerts.
+7. Harden retries, monitoring, recovery, privacy retention, backups, and
+   operational alerts.
+
+Each phase requires focused unit and integration tests, including concurrent
+daily-limit enforcement, duplicate prevention, source pagination/rate limits,
+unknown-answer exceptions, ambiguous submission responses, and pause/stop
+behavior. Live submission remains disabled until its source's documented
+permissions and adapter evidence rules are verified.
