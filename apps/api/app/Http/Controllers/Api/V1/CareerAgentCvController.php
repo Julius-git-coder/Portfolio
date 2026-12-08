@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\CareerAgentAuditEvent;
 use App\Models\CareerAgentCvDocument;
 use App\Services\CareerAgent\CareerAgentCvStorage;
+use App\Services\CareerAgent\CareerAgentCvTextExtractionException;
+use App\Services\CareerAgent\CareerAgentCvTextExtractor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -151,6 +153,47 @@ class CareerAgentCvController extends Controller
             'Content-Type' => $document->mime_type,
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    public function extract(Request $request, int $cv, CareerAgentCvTextExtractor $textExtractor): JsonResponse
+    {
+        $diskName = $this->privateDiskName();
+        $document = CareerAgentCvDocument::query()
+            ->where('user_id', $request->user()->id)
+            ->whereKey($cv)
+            ->where('expires_at', '>', now())
+            ->firstOrFail();
+        if ($document->storage_disk !== $diskName) {
+            abort(503, 'This CV is stored on a disk that is not configured for this environment.');
+        }
+
+        $encryptedContents = Storage::disk($document->storage_disk)->get($document->storage_path);
+        if (! is_string($encryptedContents)) {
+            throw new RuntimeException('The stored CV could not be read.');
+        }
+
+        $contents = Crypt::decryptString($encryptedContents);
+        try {
+            $extraction = $textExtractor->extract($document->mime_type, $contents);
+        } catch (CareerAgentCvTextExtractionException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422)
+                ->header('Cache-Control', 'no-store, private');
+        }
+
+        CareerAgentAuditEvent::query()->create([
+            'event_type' => 'cv_text_extracted',
+            'actor_user_id' => $request->user()->id,
+            'new_state' => [
+                'document_id' => $document->id,
+                'text_characters' => mb_strlen($extraction['text'], 'UTF-8'),
+                'truncated' => $extraction['truncated'],
+            ],
+        ]);
+
+        return response()->json([
+            'document_id' => $document->id,
+            ...$extraction,
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     public function destroy(Request $request, int $cv): JsonResponse

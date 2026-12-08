@@ -19,6 +19,7 @@ import {
 import { Link } from "react-router-dom";
 import { adminApi, refreshCsrfToken } from "./api.js";
 import AdminLayout from "./AdminLayout.jsx";
+import AdminOverview from "./AdminOverview.jsx";
 import CareerAgentDashboard from "./CareerAgentDashboard.jsx";
 import AdminMfaGate from "./AdminMfaGate.jsx";
 
@@ -68,13 +69,14 @@ const AdminReviews = () => {
   const emailInputRef = useRef(null);
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [reviewsError, setReviewsError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [ratingFilter, setRatingFilter] = useState("all");
   const [sortBy, setSortBy] = useState("newest");
   const [reviewToDelete, setReviewToDelete] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
-  const [showCareerAgent, setShowCareerAgent] = useState(false);
+  const [activeSection, setActiveSection] = useState("overview");
 
   useEffect(() => {
     let active = true;
@@ -120,6 +122,7 @@ const AdminReviews = () => {
   useEffect(() => {
     if (!isAuthenticated) return;
     setLoading(true);
+    setReviewsError("");
     let active = true;
     adminApi("/admin/reviews")
       .then((list) => {
@@ -127,7 +130,10 @@ const AdminReviews = () => {
       })
       .catch((error) => {
         console.error("Could not load reviews:", error);
-        if (active) setToastMessage("Unable to load reviews. Check the API connection.");
+        if (active) {
+          setReviewsError(error.message || "Review summary is unavailable.");
+          setToastMessage("Unable to load reviews. Check the API connection.");
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -474,11 +480,18 @@ const AdminReviews = () => {
   // Authenticated Admin Dashboard
   return (
     <AdminLayout
-      activeSection={showCareerAgent ? "career-agent" : "reviews"}
-      onNavigate={(section) => setShowCareerAgent(section === "career-agent")}
+      activeSection={activeSection}
+      onNavigate={setActiveSection}
       onLogout={handleLogout}
     >
-      {showCareerAgent ? (
+      {activeSection === "overview" ? (
+        <AdminOverview
+          reviews={reviews}
+          reviewsLoading={loading}
+          reviewsError={reviewsError}
+          onNavigate={setActiveSection}
+        />
+      ) : activeSection === "career-agent" ? (
         <CareerAgentDashboard />
       ) : (
         <>

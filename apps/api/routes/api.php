@@ -51,6 +51,7 @@ Route::middleware('web')->group(function (): void {
             Route::get('/career-agent/cvs', [CareerAgentCvController::class, 'index']);
             Route::post('/career-agent/cvs', [CareerAgentCvController::class, 'store'])->middleware('throttle:10,1');
             Route::get('/career-agent/cvs/{cv}/download', [CareerAgentCvController::class, 'download']);
+            Route::post('/career-agent/cvs/{cv}/extract', [CareerAgentCvController::class, 'extract'])->middleware('throttle:5,1');
             Route::delete('/career-agent/cvs/{cv}', [CareerAgentCvController::class, 'destroy']);
         });
     });

@@ -194,8 +194,8 @@ export default function CareerAgentDashboard() {
                 </ul>
                 <p className="mt-4 rounded-lg bg-gray-50 p-3 text-xs leading-5 text-gray-600">
                   Greenhouse discovery is available below. Application submission and background
-                  processing remain unavailable. CV documents below are private storage only and are
-                  not processed.
+                  processing remain unavailable. CV documents below support an on-demand text
+                  preview only; profile facts are never inferred automatically.
                 </p>
               </div>
 

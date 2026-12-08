@@ -75,6 +75,25 @@ export default function CareerAgentSources() {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    const refreshProfileSkills = () => {
+      adminApi("/admin/career-agent/profile/skills")
+        .then((response) => {
+          if (active) setProfileSkills(response.skills);
+        })
+        .catch((requestError) => {
+          if (active) setError(requestError.message || "Could not refresh profile skills.");
+        });
+    };
+
+    window.addEventListener("career-agent:profile-skills-updated", refreshProfileSkills);
+    return () => {
+      active = false;
+      window.removeEventListener("career-agent:profile-skills-updated", refreshProfileSkills);
+    };
+  }, []);
+
   const addSource = async (event) => {
     event.preventDefault();
     setIsSaving(true);

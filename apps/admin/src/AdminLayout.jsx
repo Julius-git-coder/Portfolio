@@ -12,6 +12,12 @@ import { Link } from "react-router-dom";
 
 const navigationItems = [
   {
+    id: "overview",
+    label: "Overview",
+    description: "Admin workspace summary",
+    icon: LayoutDashboard,
+  },
+  {
     id: "reviews",
     label: "Reviews",
     description: "Manage portfolio feedback",
@@ -43,7 +49,7 @@ function SidebarContent({ activeSection, onNavigate, onLogout, closeMobile }) {
           Workspace
         </p>
         {navigationItems.map((item) => {
-          const { id, label, description } = item;
+          const { id, label, description, icon: Icon } = item;
           const isActive = activeSection === id;
           return (
             <button
@@ -63,9 +69,7 @@ function SidebarContent({ activeSection, onNavigate, onLogout, closeMobile }) {
               <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
                 isActive ? "bg-white/15" : "bg-slate-800 group-hover:bg-slate-700"
               }`}>
-                {id === "reviews"
-                  ? <MessageSquareText className="h-[18px] w-[18px]" />
-                  : <BriefcaseBusiness className="h-[18px] w-[18px]" />}
+                <Icon className="h-[18px] w-[18px]" />
               </span>
               <span className="min-w-0">
                 <span className="block text-sm font-semibold">{label}</span>
@@ -87,6 +91,9 @@ function SidebarContent({ activeSection, onNavigate, onLogout, closeMobile }) {
             Greenhouse discovery is available; application submission is not enabled.
           </p>
         </div>
+        <p className="px-3 pt-1 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500">
+          Quick links
+        </p>
         <Link
           to="/"
           onClick={closeMobile}
@@ -100,8 +107,8 @@ function SidebarContent({ activeSection, onNavigate, onLogout, closeMobile }) {
           onClick={closeMobile}
           className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
         >
-          <MessageSquareText className="h-4 w-4" />
-          Public reviews
+          <ExternalLink className="h-4 w-4" />
+          View public reviews
         </Link>
         <button
           type="button"
@@ -126,60 +133,56 @@ export default function AdminLayout({
   children,
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(
+    () => window.matchMedia("(min-width: 1024px)").matches,
+  );
   const mobileDialogRef = useRef(null);
   const menuButtonRef = useRef(null);
   const activeItem = navigationItems.find((item) => item.id === activeSection);
 
   useEffect(() => {
-    const dialog = mobileDialogRef.current;
-    if (!dialog) return;
-
-    if (mobileOpen && !dialog.open) {
-      dialog.showModal();
-    } else if (!mobileOpen && dialog.open) {
-      dialog.close();
-    }
-  }, [mobileOpen]);
-
-  useEffect(() => {
     const desktopViewport = window.matchMedia("(min-width: 1024px)");
-    const closeOnDesktop = (event) => {
+    const updateViewport = (event) => {
+      setIsDesktop(event.matches);
       if (event.matches) setMobileOpen(false);
     };
 
-    desktopViewport.addEventListener("change", closeOnDesktop);
-    return () => desktopViewport.removeEventListener("change", closeOnDesktop);
+    desktopViewport.addEventListener("change", updateViewport);
+    return () => desktopViewport.removeEventListener("change", updateViewport);
   }, []);
 
+  useEffect(() => {
+    const dialog = mobileDialogRef.current;
+    if (!dialog) return;
+
+    if (dialog.open) dialog.close();
+    if (isDesktop) {
+      dialog.show();
+    } else if (mobileOpen) {
+      dialog.showModal();
+    }
+  }, [isDesktop, mobileOpen]);
+
   const closeMobile = () => {
-    if (!mobileOpen) return;
+    if (isDesktop || !mobileOpen) return;
     setMobileOpen(false);
     requestAnimationFrame(() => menuButtonRef.current?.focus());
   };
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-slate-800 bg-slate-950 lg:block">
-        <SidebarContent
-          activeSection={activeSection}
-          onNavigate={onNavigate}
-          onLogout={onLogout}
-          closeMobile={() => {}}
-        />
-      </aside>
-
       <dialog
         ref={mobileDialogRef}
-        id="admin-mobile-navigation"
-        aria-label="Admin navigation"
+        id="admin-primary-navigation"
+        aria-label="Primary admin sidebar"
         onClose={() => setMobileOpen(false)}
         onClick={(event) => {
           if (event.target === mobileDialogRef.current) closeMobile();
         }}
-        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(20rem,85vw)] max-w-none border-0 bg-slate-950 p-0 text-white shadow-2xl backdrop:bg-slate-950/60 lg:hidden"
+        className="fixed inset-y-0 left-0 z-30 m-0 h-dvh max-h-none w-[min(20rem,85vw)] max-w-none border-0 bg-slate-950 p-0 text-white shadow-2xl backdrop:bg-slate-950/60 lg:w-64 lg:border-r lg:border-slate-800"
       >
         <div className="flex h-full flex-col">
-          <div className="flex justify-end px-3 pt-3">
+          <div className="flex justify-end px-3 pt-3 lg:hidden">
             <button
               type="button"
               onClick={closeMobile}
@@ -209,7 +212,7 @@ export default function AdminLayout({
               aria-label="Open admin navigation"
               aria-haspopup="dialog"
               aria-expanded={mobileOpen}
-              aria-controls="admin-mobile-navigation"
+              aria-controls="admin-primary-navigation"
               onClick={() => setMobileOpen(true)}
               className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 lg:hidden"
             >

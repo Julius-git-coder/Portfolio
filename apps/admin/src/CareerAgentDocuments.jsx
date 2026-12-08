@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, FileText, LoaderCircle, Trash2, Upload } from "lucide-react";
+import { Download, Eye, FileText, LoaderCircle, Trash2, Upload } from "lucide-react";
 import { adminApi } from "./api.js";
 
 const formatBytes = (bytes) => {
@@ -16,8 +16,12 @@ export default function CareerAgentDocuments() {
   const [storageReady, setStorageReady] = useState(false);
   const [name, setName] = useState("");
   const [file, setFile] = useState(null);
+  const [extraction, setExtraction] = useState(null);
+  const [skillDraft, setSkillDraft] = useState("");
+  const [extractingDocumentId, setExtractingDocumentId] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
+  const [isSavingPreviewSkill, setIsSavingPreviewSkill] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const fileInputRef = useRef(null);
@@ -93,6 +97,10 @@ export default function CareerAgentDocuments() {
     setNotice("");
     try {
       await adminApi(`/admin/career-agent/cvs/${document.id}`, { method: "DELETE" });
+      if (extraction?.document_id === document.id) {
+        setExtraction(null);
+        setSkillDraft("");
+      }
       try {
         await loadDocuments();
         setNotice("CV document deleted.");
@@ -106,14 +114,63 @@ export default function CareerAgentDocuments() {
     }
   };
 
+  const extractDocumentText = async (document) => {
+    setExtractingDocumentId(document.id);
+    setExtraction(null);
+    setError("");
+    setNotice("");
+
+    try {
+      const response = await adminApi(`/admin/career-agent/cvs/${document.id}/extract`, {
+        method: "POST",
+      });
+      setSkillDraft("");
+      setExtraction({ ...response, document_name: document.name });
+    } catch (requestError) {
+      if (requestError.status === 503) setStorageReady(false);
+      setError(requestError.message || "Could not extract text from this CV.");
+    } finally {
+      setExtractingDocumentId(null);
+    }
+  };
+
+  const addPreviewSkill = async (event) => {
+    event.preventDefault();
+    if (!extraction || !skillDraft.trim()) return;
+
+    setIsSavingPreviewSkill(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await adminApi("/admin/career-agent/profile/skills", {
+        method: "POST",
+        body: {
+          skill: skillDraft.trim(),
+          evidence_note: `CV document ${extraction.document_id}; manually reviewed text preview.`,
+        },
+      });
+      setSkillDraft("");
+      setNotice(
+        `${response.skill.skill} was added as unverified. Verify it in Profile skills before matching can use it.`,
+      );
+      window.dispatchEvent(new Event("career-agent:profile-skills-updated"));
+    } catch (requestError) {
+      setError(requestError.message || "Could not add that unverified profile skill.");
+    } finally {
+      setIsSavingPreviewSkill(false);
+    }
+  };
+
   return (
     <section aria-labelledby="career-agent-cvs-title" className="space-y-5 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-7">
       <div>
         <h2 id="career-agent-cvs-title" className="text-xl font-bold">Private CV documents</h2>
         <p className="mt-1 text-sm leading-6 text-gray-600">
           Upload PDF or DOCX files up to 4 MB. Files are encrypted by the API before storage,
-          are never publicly linked, and are not parsed or submitted to employers. CV files
+          are never publicly linked, and are never submitted to employers. You can request a
+          local text preview; extracted text is not saved or sent to external services. CV files
           and records are permanently deleted after the configured retention period (30 days by default).
+          DOCX extraction briefly uses a restricted temporary file on the API, which is deleted after parsing.
         </p>
       </div>
 
@@ -194,6 +251,17 @@ export default function CareerAgentDocuments() {
                   </div>
                 </div>
                 <div className="flex shrink-0 gap-2">
+                  <button
+                    type="button"
+                    disabled={extractingDocumentId !== null || isSavingPreviewSkill || !storageReady}
+                    onClick={() => extractDocumentText(document)}
+                    className="inline-flex items-center gap-2 rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60"
+                  >
+                    {extractingDocumentId === document.id
+                      ? <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin" />
+                      : <Eye aria-hidden="true" className="h-4 w-4" />}
+                    {extractingDocumentId === document.id ? "Extracting..." : "Preview text"}
+                  </button>
                   <a
                     href={`/api/v1/admin/career-agent/cvs/${document.id}/download`}
                     className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50"
@@ -203,8 +271,9 @@ export default function CareerAgentDocuments() {
                   </a>
                   <button
                     type="button"
+                    disabled={extractingDocumentId !== null || isSavingPreviewSkill}
                     onClick={() => deleteDocument(document)}
-                    className="inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50"
+                    className="inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:cursor-wait disabled:opacity-60"
                   >
                     <Trash2 aria-hidden="true" className="h-4 w-4" />
                     Delete
@@ -215,6 +284,66 @@ export default function CareerAgentDocuments() {
           </ul>
         )}
       </div>
+
+      {extraction && (
+        <section aria-labelledby="career-agent-cv-preview-title" className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/60 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 id="career-agent-cv-preview-title" className="font-bold text-gray-900">
+                Unverified text preview: {extraction.document_name}
+              </h3>
+              <p className="mt-1 text-sm leading-6 text-gray-700">
+                Review every claim yourself. This preview is temporary and is not saved. It will
+                not automatically add profile skills; use the form below to add a selected skill
+                as unverified. Only skills you manually verify can affect matching.
+                {extraction.page_count !== null
+                  ? ` Extracted from ${Math.min(extraction.page_count, 10)} of ${extraction.page_count} PDF pages.`
+                  : ""}
+                {extraction.truncated ? " The preview was truncated to stay within safe limits." : ""}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isSavingPreviewSkill}
+              onClick={() => {
+                setExtraction(null);
+                setSkillDraft("");
+              }}
+              className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+            >
+              Clear preview
+            </button>
+          </div>
+          <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-white p-4 text-sm leading-6 text-gray-800">
+            {extraction.text}
+          </pre>
+          <form onSubmit={addPreviewSkill} className="grid gap-3 rounded-lg border border-gray-200 bg-white p-4 sm:grid-cols-[1fr_auto] sm:items-end">
+            <label className="space-y-1.5">
+              <span className="block text-sm font-semibold text-gray-800">Skill you manually confirmed in this CV</span>
+              <input
+                type="text"
+                required
+                maxLength={100}
+                value={skillDraft}
+                onChange={(event) => setSkillDraft(event.target.value)}
+                placeholder="e.g. Laravel"
+                className="w-full rounded-lg border border-gray-300 px-3 py-2.5 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={isSavingPreviewSkill || extractingDocumentId !== null || !skillDraft.trim()}
+              className="rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-semibold hover:bg-gray-50 disabled:cursor-wait disabled:opacity-60"
+            >
+              {isSavingPreviewSkill ? "Adding..." : "Add as unverified"}
+            </button>
+          </form>
+          <p className="text-xs leading-5 text-gray-600">
+            Only the skill and a CV document ID are saved; the extracted text is not. Verify the new
+            entry in Profile skills below before it can affect matching.
+          </p>
+        </section>
+      )}
     </section>
   );
 }

@@ -605,6 +605,41 @@ paths:
           description: Administrator MFA is required.
         "503":
           description: The document's private storage disk is not configured.
+  /v1/admin/career-agent/cvs/{cv}/extract:
+    post:
+      operationId: extractCareerAgentCvText
+      summary: Return a temporary text preview from a private CV
+      description: Requires MFA. Text is extracted locally by the API, returned with Cache-Control no-store, and never persisted. No profile facts are inferred; admins must manually verify claims before adding profile skills. PDF extraction covers at most 10 pages. OCR and encrypted PDFs are unsupported.
+      security:
+        - adminSession: []
+      parameters:
+        - name: cv
+          in: path
+          required: true
+          schema:
+            type: integer
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: A temporary, bounded text preview.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CareerAgentCvTextExtraction"
+        "401":
+          description: Not signed in.
+        "404":
+          description: CV not found for the current administrator or it has expired.
+        "422":
+          description: The document is unsupported, unreadable, scanned, or exceeds extraction limits.
+        "428":
+          description: Administrator MFA is required.
+        "503":
+          description: The document's private storage disk is not configured.
   /v1/admin/career-agent/cvs/{cv}:
     delete:
       operationId: deleteCareerAgentCvDocument
@@ -922,6 +957,20 @@ components:
         expires_at:
           type: string
           format: date-time
+    CareerAgentCvTextExtraction:
+      type: object
+      required: [document_id, text, page_count, truncated]
+      properties:
+        document_id:
+          type: integer
+        text:
+          type: string
+          maxLength: 50000
+        page_count:
+          type: [integer, "null"]
+          minimum: 0
+        truncated:
+          type: boolean
     ReviewInput:
       type: object
       additionalProperties: false

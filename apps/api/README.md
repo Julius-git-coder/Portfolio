@@ -15,6 +15,9 @@ php artisan migrate --force
 php artisan admin:create daganajulius5@gmail.com
 ```
 
+The API also requires PHP's `ext-dom` and `ext-zip` extensions for safe,
+on-demand DOCX text preview; Composer checks these requirements.
+
 Run the admin command directly in an interactive terminal. It prompts for a
 new password and stores only its Laravel hash. Use a unique password with at
 least 12 characters. Do not put credentials in frontend variables or commit
@@ -38,7 +41,11 @@ reset emails can be delivered. The default local mail transport logs messages.
 - `GET /api/v1/admin/career-agent` reads the active policy, controls, and
   execution readiness.
 - `/api/v1/admin/career-agent/cvs` supports private CV upload, listing,
-  download, and deletion for the authenticated MFA-verified administrator.
+  download, deletion, and on-demand text preview for the authenticated
+  MFA-verified administrator.
+- `POST /api/v1/admin/career-agent/cvs/{id}/extract` returns an unpersisted,
+  bounded text preview; it does not create profile facts or use an external
+  parsing service.
 - `PUT /api/v1/admin/career-agent/policy` creates a versioned policy.
 - `PATCH /api/v1/admin/career-agent/controls` updates pause and emergency-stop
   controls. Career-agent data routes also require MFA verification.
@@ -53,24 +60,36 @@ after 12 hours.
 CV document management accepts PDF and DOCX files up to 4 MB. File contents,
 document names, and original filenames are encrypted with Laravel's `APP_KEY`;
 downloads require the admin session and are sent as attachments. Upload,
-download, and deletion events are audited without recording filenames. CVs are
-not parsed or submitted. Local development uses the non-public Laravel local
-disk; production storage is disabled until a private object-storage disk is
-explicitly configured with `CAREER_AGENT_CV_STORAGE_DISK`. The production API
-rejects local-disk CV operations; non-development environments require an
-S3-compatible private disk. CV files and records expire 30 days after upload,
-are immediately hidden from listing and download when expired, and are purged
-daily at 02:00 UTC. Set `CAREER_AGENT_CV_RETENTION_DAYS` to an integer from 1
-through 3650 to choose the retention period for new uploads; existing expiration
-dates do not change. The scheduler must run in each environment (for example,
-configure a once-per-minute `php artisan schedule:run` cron entry); without it,
-expired CVs remain inaccessible but their encrypted files and records are not
-physically removed. Purge audit events remain under the existing audit-log
-retention policy. Preserve `APP_KEY` backups and configure old
-keys through `APP_PREVIOUS_KEYS` before planned key rotation; losing all keys
-that encrypted stored files makes them unrecoverable. Changing storage disks
-does not migrate existing CVs; do not move local development records into
-production without a separately secured migration.
+download, deletion, and successful text-extraction events are audited without
+recording filenames or extracted text. An MFA-verified admin can request an
+on-demand PDF/DOCX text preview. PDF extraction is limited to the first 10 pages
+and DOCX extraction is bounded by archive and text-size limits. Scanned PDFs,
+encrypted PDFs, and OCR are not supported. Extracted text is returned with
+`Cache-Control: no-store`, is not persisted, and is never sent to an external
+AI or parsing service. DOCX extraction briefly writes a mode-0600 temporary
+file and removes it after parsing. The preview does not create profile facts;
+admins must enter skills manually and verify each against its source before
+matching can use it. An admin may explicitly add a selected skill from the
+preview as unverified; only the skill and CV document ID are saved, never the
+extracted text. CVs are never submitted to employers.
+
+Local development uses the non-public Laravel local disk; production storage
+is disabled until a private object-storage disk is explicitly configured with
+`CAREER_AGENT_CV_STORAGE_DISK`. The production API rejects local-disk CV
+operations; non-development environments require an S3-compatible private
+disk. CV files and records expire 30 days after upload, are immediately hidden
+from listing and download when expired, and are purged daily at 02:00 UTC. Set
+`CAREER_AGENT_CV_RETENTION_DAYS` to an integer from 1 through 3650 to choose
+the retention period for new uploads; existing expiration dates do not change.
+The scheduler must run in each environment (for example, configure a
+once-per-minute `php artisan schedule:run` cron entry); without it, expired CVs
+remain inaccessible but their encrypted files and records are not physically
+removed. Purge audit events remain under the existing audit-log retention
+policy. Preserve `APP_KEY` backups and configure old keys through
+`APP_PREVIOUS_KEYS` before planned key rotation; losing all keys that encrypted
+stored files makes them unrecoverable. Changing storage disks does not migrate
+existing CVs; do not move local development records into production without a
+separately secured migration.
 
 The API uses CSRF-protected Laravel sessions. The Vercel proxy forwards the
 session cookie and must be configured with `PORTFOLIO_API_ORIGIN`, the HTTPS
@@ -129,8 +148,9 @@ the job title, description, department, and office fields; each verified skill
 has equal weight. Its score and matched-field evidence are stored with profile
 and policy snapshots. Changes to the listing, verified skills, or match
 threshold mark the stored evaluation stale. This is a keyword triage signal,
-not an eligibility decision. It does not read CV files, generate cover
-letters/answers, or prepare or submit applications.
+not an eligibility decision. The matcher uses only manually verified profile
+skills; CV text is not converted into facts. Cover letters/answers, application
+preparation, and submission remain unavailable.
 Evaluation snapshots retain the verified skill terms used for each run even
 after a skill is removed from the current profile; retention/deletion controls
 for evaluation history are not implemented yet.
@@ -279,9 +299,11 @@ communications and interview preparation; and agent/queue/audit operations.
    production CV storage.
 3. Greenhouse public discovery is implemented as a manual, discovery-only
    connector; additional official connectors and automated scheduling remain.
-4. Explainable keyword match evaluation is implemented in dry-run. CV parsing,
-   verified profile extraction, document selection, and application preparation
-   remain pending further validation.
+4. Explainable keyword match evaluation is implemented in dry-run. A local,
+   on-demand CV text preview is implemented, but semantic profile-fact
+   extraction, verified profile ingestion, automatic document selection, and
+   application preparation remain pending further validation. No extracted
+   text becomes a profile fact without explicit manual review and verification.
 5. Add one permitted application adapter at a time. Test policy gates,
    idempotency, daily limits, response evidence, reconciliation, and emergency
    stop before enabling autonomous submissions. Once enabled, qualifying
