@@ -43,6 +43,10 @@ reset emails can be delivered. The default local mail transport logs messages.
 - `/api/v1/admin/career-agent/cvs` supports private CV upload, listing,
   download, deletion, and on-demand text preview for the authenticated
   MFA-verified administrator.
+- `POST /api/v1/admin/portfolio-content/images` uploads portfolio images,
+  including project images and skill icons, for an authenticated
+  MFA-verified administrator. The public
+  `/api/v1/portfolio-content/images/{uuid}` endpoint serves uploaded media.
 - `POST /api/v1/admin/career-agent/cvs/{id}/extract` returns an unpersisted,
   bounded text preview; it does not create profile facts or use an external
   parsing service.
@@ -95,6 +99,14 @@ The API uses CSRF-protected Laravel sessions. The Vercel proxy forwards the
 session cookie and must be configured with `PORTFOLIO_API_ORIGIN`, the HTTPS
 origin of this API. API response contracts and OpenAPI specs are in
 `contracts/`.
+
+Portfolio image uploads accept JPEG, PNG, and WebP files up to 4 MB and
+4000 × 4000 pixels. In local development, `PORTFOLIO_CONTENT_IMAGE_STORAGE_DISK`
+defaults to the private `portfolio_media_local` disk; images are served through
+the API, not a public storage symlink. Non-local environments must explicitly
+set this variable to a configured durable disk (for example `s3`) before
+uploads are enabled. The Vercel API proxy forwards image responses to the
+public portfolio.
 
 ## Autonomous career agent (planned)
 

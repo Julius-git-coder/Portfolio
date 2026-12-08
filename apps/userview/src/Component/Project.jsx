@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { projects } from "../data/projects";
 import { eWorldCaseStudy } from "../data/eWorld";
+import { usePortfolioContent } from "../api/portfolioContent";
 
 const RenderProjectCard = ({ project, index, isHighlighted, cardRef }) => (
   <motion.div
@@ -119,6 +120,7 @@ const RenderProjectCard = ({ project, index, isHighlighted, cardRef }) => (
 );
 
 const Project = () => {
+  const managedProjects = usePortfolioContent("projects", projects);
   const [searchParams] = useSearchParams();
   const highlightedTitle = searchParams.get("highlight");
   const highlightedCardRef = React.useRef(null);
@@ -156,7 +158,7 @@ const Project = () => {
             <div className="h-1 w-20 bg-gradient-to-r from-blue-600 to-purple-600 mx-auto rounded-full mt-4"></div>
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6 md:gap-8">
-            {projects.filter(p => p.category === "featured").map((project, index) => (
+            {managedProjects.filter(p => p.category === "featured").map((project, index) => (
               <RenderProjectCard
                 key={project.title}
                 project={project}
@@ -179,7 +181,7 @@ const Project = () => {
             <div className="h-1 w-20 bg-gradient-to-r from-emerald-600 to-teal-600 mx-auto rounded-full mt-4"></div>
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6 md:gap-8">
-            {projects.filter(p => p.category === "client").map((project, index) => (
+            {managedProjects.filter(p => p.category === "client").map((project, index) => (
               <RenderProjectCard
                 key={project.title}
                 project={project}

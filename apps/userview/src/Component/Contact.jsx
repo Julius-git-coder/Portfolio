@@ -15,6 +15,7 @@ import {
   Smartphone
 } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
+import { gradientColorStyle, usePortfolioContent } from "../api/portfolioContent";
 
 const Contact = () => {
   const handleDownloadCV = () => {
@@ -26,7 +27,7 @@ const Contact = () => {
     document.body.removeChild(link);
   };
 
-  const contactInfo = [
+  const contactInfo = usePortfolioContent("contact-info", [
     {
       icon: <Mail className="w-6 h-6" />,
       title: "Email",
@@ -48,9 +49,9 @@ const Contact = () => {
       link: null,
       color: "purple"
     },
-  ];
+  ]);
 
-  const socialLinks = [
+  const socialLinks = usePortfolioContent("social-links", [
     {
       name: "LinkedIn",
       icon: <Linkedin className="w-5 h-5" />,
@@ -69,7 +70,7 @@ const Contact = () => {
       url: "https://wa.me/+233553280522",
       gradient: "from-green-600 to-green-400"
     },
-  ];
+  ]);
 
   return (
     <div className="min-h-screen bg-[#fcfcfd] py-16 sm:py-20 lg:py-28">
@@ -158,7 +159,7 @@ const Contact = () => {
                     rel="noopener noreferrer"
                     className="group/social flex flex-col items-center gap-4 transition-transform hover:-translate-y-2"
                   >
-                    <div className={`w-12 h-12 sm:w-16 sm:h-16 bg-gradient-to-br ${social.gradient} rounded-2xl flex items-center justify-center p-3 sm:p-4 shadow-lg group-hover/social:shadow-2xl transition-all duration-300`}>
+                    <div style={gradientColorStyle(social.gradient, "to bottom right")} className={`w-12 h-12 sm:w-16 sm:h-16 bg-gradient-to-br ${social.gradient} rounded-2xl flex items-center justify-center p-3 sm:p-4 shadow-lg group-hover/social:shadow-2xl transition-all duration-300`}>
                       <div className="text-white transform group-hover/social:scale-110 transition-transform">
                         {social.icon}
                       </div>

@@ -20,6 +20,7 @@ import { ggtPrintExperience } from "../data/ggt-print";
 import { churchExperience } from "../data/church";
 import { rorepExperience } from "../data/rorep";
 import { ragLangchainExperience } from "../data/rag-langchain";
+import { usePortfolioContent } from "../api/portfolioContent";
 
 const Experience = () => {
   const experiences = [
@@ -79,6 +80,12 @@ const Experience = () => {
       icon: <Brain className="w-5 h-5 text-white" />,
     },
   ];
+  const managedExperiences = usePortfolioContent("experience", experiences);
+  const experienceStats = usePortfolioContent("experience-stats", [
+    { label: "Code Commits", value: "3,649+", color: "text-blue-400" },
+    { label: "Projects Completed", value: "20+", color: "text-purple-400" },
+    { label: "Hours of Coding", value: "18000+", color: "text-emerald-400" },
+  ]);
 
   return (
     <div className="min-h-screen bg-[#fcfcfd] py-16 sm:py-20 lg:py-28">
@@ -105,7 +112,7 @@ const Experience = () => {
             <div className="absolute left-0 top-0 bottom-0 w-px bg-gray-200 md:left-1/2 md:-ml-px"></div>
 
             <div className="space-y-12">
-              {experiences.map((exp, index) => (
+              {managedExperiences.map((exp, index) => (
                 <motion.div
                   key={`${exp.company}-${exp.year}`}
                   initial={{ opacity: 0, y: 50 }}
@@ -180,11 +187,7 @@ const Experience = () => {
               </div>
 
               <div className="relative grid sm:grid-cols-3 gap-8 text-center border-t border-white/10 pt-12">
-                {[
-                  { label: "Code Commits", value: "3,649+", color: "text-blue-400" },
-                  { label: "Projects Completed", value: "20+", color: "text-purple-400" },
-                  { label: "Hours of Coding", value: "18000+", color: "text-emerald-400" },
-                ].map((stat, index) => (
+                {experienceStats.map((stat, index) => (
                   <div key={index}>
                     <div className={`text-4xl sm:text-5xl font-black ${stat.color} mb-2 tracking-tighter`}>{stat.value}</div>
                     <div className="text-gray-500 font-bold uppercase tracking-widest text-xs">{stat.label}</div>

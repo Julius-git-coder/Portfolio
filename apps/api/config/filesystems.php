@@ -47,6 +47,15 @@ return [
             'report' => true,
         ],
 
+        'portfolio_media_local' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/portfolio-content/images'),
+            'visibility' => 'private',
+            'serve' => false,
+            'throw' => true,
+            'report' => true,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

@@ -20,11 +20,12 @@ import {
   Calendar,
   ChevronRight
 } from "lucide-react";
+import { gradientColorStyle, usePortfolioContent } from "../api/portfolioContent";
 
 const AboutMe = () => {
   const [activeTab, setActiveTab] = useState("story");
 
-  const personalInfo = [
+  const personalInfo = usePortfolioContent("about-profile", [
     { label: "Name", value: "Julius Dagana", icon: <User className="w-4 h-4" /> },
     { label: "Location", value: "Accra, Ghana", icon: <MapPin className="w-4 h-4" /> },
     { label: "Experience", value: "2+ Years", icon: <Calendar className="w-4 h-4" /> },
@@ -32,7 +33,7 @@ const AboutMe = () => {
     { label: "Education", value: "Software Engineering/AI", icon: <GraduationCap className="w-4 h-4" /> },
     { label: "Institute", value: "Codetrain Africa", icon: <BookOpen className="w-4 h-4" /> },
     { label: "Languages", value: "English, Local Languages", icon: <Globe2 className="w-4 h-4" /> },
-  ];
+  ]);
 
   const handleDownloadCV = () => {
     const link = document.createElement("a");
@@ -43,7 +44,7 @@ const AboutMe = () => {
     document.body.removeChild(link);
   };
 
-  const interests = [
+  const interests = usePortfolioContent("about-interests", [
     {
       icon: <Code2 className="w-6 h-6" />,
       title: "Coding",
@@ -80,9 +81,15 @@ const AboutMe = () => {
       description: "Keeping fit and maintaining a healthy lifestyle",
       color: "orange"
     },
-  ];
+  ]);
+  const aboutStats = usePortfolioContent("about-stats", [
+    { value: "7+", label: "Strong Projects Launched", color: "text-blue-400" },
+    { value: "20+", label: "Mastered Technologies", color: "text-purple-400" },
+    { value: "24/7", label: "Agile Learning", color: "text-amber-400" },
+    { value: "∞", label: "Cups of Passion", color: "text-pink-400" },
+  ]);
 
-  const values = [
+  const values = usePortfolioContent("about-values", [
     {
       icon: <Lightbulb className="w-8 h-8" />,
       title: "Innovation",
@@ -107,9 +114,9 @@ const AboutMe = () => {
       description: "Embracing continuous learning and personal development",
       gradient: "from-emerald-500 to-teal-500"
     },
-  ];
+  ]);
 
-  const timeline = [
+  const timeline = usePortfolioContent("about-journey", [
     {
       year: "2025",
       title: "AI and Cybersecurity Growth",
@@ -140,7 +147,7 @@ const AboutMe = () => {
       description: "Discovered passion for programming and started learning the fundamentals of software engineering",
       icon: <Lightbulb className="w-5 h-5 text-amber-600" />,
     },
-  ];
+  ]);
 
   const tabContent = {
     story: (
@@ -218,10 +225,10 @@ const AboutMe = () => {
             transition={{ delay: index * 0.1 }}
             className="group relative h-full"
           >
-            <div className={`absolute -inset-1 bg-gradient-to-r ${value.gradient} rounded-3xl blur opacity-0 group-hover:opacity-10 transition duration-500`}></div>
+            <div style={gradientColorStyle(value.gradient)} className={`absolute -inset-1 bg-gradient-to-r ${value.gradient} rounded-3xl blur opacity-0 group-hover:opacity-10 transition duration-500`}></div>
             <div className="relative h-full bg-white p-6 rounded-3xl shadow-sm border border-gray-100 transition-all duration-300 group-hover:-translate-y-2 group-hover:shadow-xl">
               <div className="flex items-center mb-4">
-                <div className={`flex items-center justify-center w-14 h-14 bg-gradient-to-br ${value.gradient} text-white rounded-2xl shadow-lg mr-4 transform group-hover:scale-110 transition-transform duration-300`}>
+                <div style={gradientColorStyle(value.gradient, "to bottom right")} className={`flex items-center justify-center w-14 h-14 bg-gradient-to-br ${value.gradient} text-white rounded-2xl shadow-lg mr-4 transform group-hover:scale-110 transition-transform duration-300`}>
                   {value.icon}
                 </div>
                 <h3 className="text-xl font-bold text-gray-900 group-hover:text-blue-600 transition-colors duration-300">{value.title}</h3>
@@ -378,12 +385,7 @@ const AboutMe = () => {
             <div className="absolute bottom-0 left-0 -m-20 w-80 h-80 bg-purple-600 rounded-full blur-[120px] opacity-20"></div>
 
             <div className="relative grid sm:grid-cols-2 lg:grid-cols-4 gap-12 lg:gap-8 items-center text-center">
-              {[
-                { value: "7+", label: "Strong Projects Launched", color: "text-blue-400" },
-                { value: "20+", label: "Mastered Technologies", color: "text-purple-400" },
-                { value: "24/7", label: "Agile Learning", color: "text-amber-400" },
-                { value: "∞", label: "Cups of Passion", color: "text-pink-400" },
-              ].map((fact, index) => (
+              {aboutStats.map((fact, index) => (
                 <div key={index} className="space-y-3">
                   <div className={`text-5xl lg:text-7xl font-black ${fact.color} tracking-tighter`}>{fact.value}</div>
                   <div className="text-gray-400 font-bold uppercase tracking-widest text-xs">{fact.label}</div>

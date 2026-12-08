@@ -6,7 +6,10 @@ use App\Http\Controllers\Api\V1\CareerAgentController;
 use App\Http\Controllers\Api\V1\CareerAgentCvController;
 use App\Http\Controllers\Api\V1\CareerAgentMatchController;
 use App\Http\Controllers\Api\V1\CareerAgentProfileController;
+use App\Http\Controllers\Api\V1\CareerAgentProfileFactController;
 use App\Http\Controllers\Api\V1\CareerAgentSourceController;
+use App\Http\Controllers\Api\V1\PortfolioContentController;
+use App\Http\Controllers\Api\V1\PortfolioContentImageController;
 use App\Http\Controllers\Api\V1\ReviewController;
 use Illuminate\Support\Facades\Route;
 
@@ -18,6 +21,8 @@ Route::get('/v1/health', fn () => response()->json([
 
 Route::get('/v1/reviews', [ReviewController::class, 'index']);
 Route::post('/v1/reviews', [ReviewController::class, 'store'])->middleware('throttle:5,1');
+Route::get('/v1/portfolio-content/{section}', [PortfolioContentController::class, 'publicIndex']);
+Route::get('/v1/portfolio-content/images/{uuid}', [PortfolioContentImageController::class, 'show']);
 
 Route::middleware('web')->group(function (): void {
     Route::get('/v1/csrf-token', [AdminAuthController::class, 'csrfToken']);
@@ -33,6 +38,13 @@ Route::middleware('web')->group(function (): void {
         Route::post('/mfa/challenge', [AdminMfaController::class, 'challenge'])->middleware('throttle:5,1');
 
         Route::middleware('admin.mfa')->group(function (): void {
+            Route::post('/portfolio-content/images', [PortfolioContentImageController::class, 'store'])
+                ->middleware('throttle:10,1');
+            Route::get('/portfolio-content', [PortfolioContentController::class, 'index']);
+            Route::post('/portfolio-content/bootstrap', [PortfolioContentController::class, 'bootstrap']);
+            Route::post('/portfolio-content', [PortfolioContentController::class, 'store']);
+            Route::patch('/portfolio-content/{portfolioContent}', [PortfolioContentController::class, 'update']);
+            Route::delete('/portfolio-content/{portfolioContent}', [PortfolioContentController::class, 'destroy']);
             Route::get('/reviews', [ReviewController::class, 'adminIndex']);
             Route::delete('/reviews/{review}', [ReviewController::class, 'destroy']);
             Route::get('/career-agent', [CareerAgentController::class, 'show']);
@@ -47,6 +59,10 @@ Route::middleware('web')->group(function (): void {
             Route::post('/career-agent/profile/skills', [CareerAgentProfileController::class, 'store']);
             Route::patch('/career-agent/profile/skills/{profileSkill}', [CareerAgentProfileController::class, 'update']);
             Route::delete('/career-agent/profile/skills/{profileSkill}', [CareerAgentProfileController::class, 'destroy']);
+            Route::get('/career-agent/profile/facts', [CareerAgentProfileFactController::class, 'index']);
+            Route::post('/career-agent/profile/facts', [CareerAgentProfileFactController::class, 'store']);
+            Route::patch('/career-agent/profile/facts/{profileFact}', [CareerAgentProfileFactController::class, 'update']);
+            Route::delete('/career-agent/profile/facts/{profileFact}', [CareerAgentProfileFactController::class, 'destroy']);
             Route::post('/career-agent/jobs/{job}/evaluate', [CareerAgentMatchController::class, 'evaluate']);
             Route::get('/career-agent/cvs', [CareerAgentCvController::class, 'index']);
             Route::post('/career-agent/cvs', [CareerAgentCvController::class, 'store'])->middleware('throttle:10,1');

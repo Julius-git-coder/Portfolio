@@ -22,6 +22,7 @@ import AdminLayout from "./AdminLayout.jsx";
 import AdminOverview from "./AdminOverview.jsx";
 import CareerAgentDashboard from "./CareerAgentDashboard.jsx";
 import AdminMfaGate from "./AdminMfaGate.jsx";
+import PortfolioContentManager from "./PortfolioContentManager.jsx";
 
 const formatDate = (date) => {
   if (!date) return "Recently";
@@ -493,6 +494,8 @@ const AdminReviews = () => {
         />
       ) : activeSection === "career-agent" ? (
         <CareerAgentDashboard />
+      ) : activeSection === "portfolio-content" ? (
+        <PortfolioContentManager />
       ) : (
         <>
       {/* Main Content */}

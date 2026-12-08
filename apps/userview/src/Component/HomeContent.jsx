@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Download, Users, Rocket, Code2, Trophy, BookOpen, Briefcase, GraduationCap, Milestone, ArrowRight } from "lucide-react";
 import { projects } from "../data/projects";
+import { gradientColorStyle, usePortfolioContent } from "../api/portfolioContent";
 import { tabPath } from "../config/nav";
 import Reviews from "./Reviews";
 
@@ -14,7 +15,7 @@ const HomeProjectCard = ({ project, index, onViewDetails, handleContactClick }) 
     transition={{ duration: 0.6, delay: (index % 3) * 0.15 }}
     className="group relative z-10"
   >
-    <div className={`absolute -inset-1 bg-gradient-to-r ${project.gradient} rounded-3xl blur opacity-25 group-hover:opacity-40 transition duration-500`}></div>
+    <div style={gradientColorStyle(project.gradient)} className={`absolute -inset-1 bg-gradient-to-r ${project.gradient} rounded-3xl blur opacity-25 group-hover:opacity-40 transition duration-500`}></div>
     <div className="relative bg-white rounded-3xl shadow-xl overflow-hidden hover:shadow-2xl transition-all duration-500 h-full">
       <div className="flex flex-col h-full sm:group-hover:flex-row">
         <div className="relative h-52 w-full shrink-0 overflow-hidden transition-[height,width] duration-500 sm:group-hover:h-auto sm:group-hover:w-1/2">
@@ -27,7 +28,7 @@ const HomeProjectCard = ({ project, index, onViewDetails, handleContactClick }) 
             loading="lazy"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-gray-900/70 to-transparent"></div>
-          <div className={`absolute bottom-4 left-4 bg-gradient-to-r ${project.gradient} text-white px-4 py-2 rounded-full text-xs font-bold shadow-lg`}>
+          <div style={gradientColorStyle(project.gradient)} className={`absolute bottom-4 left-4 bg-gradient-to-r ${project.gradient} text-white px-4 py-2 rounded-full text-xs font-bold shadow-lg`}>
             {project.type || "Project"}
           </div>
         </div>
@@ -48,6 +49,7 @@ const HomeProjectCard = ({ project, index, onViewDetails, handleContactClick }) 
           <div className="flex gap-3 mt-auto sm:group-hover:mt-4 sm:group-hover:flex-col sm:group-hover:gap-2">
             <button
               onClick={() => onViewDetails(project.title)}
+              style={gradientColorStyle(project.gradient)}
               className={`flex-1 px-4 py-2.5 bg-gradient-to-r ${project.gradient} text-white rounded-xl text-sm font-bold hover:shadow-lg hover:scale-105 transition-all duration-300 sm:group-hover:px-2 sm:group-hover:py-2 sm:group-hover:text-xs`}
             >
               View Details
@@ -65,8 +67,27 @@ const HomeProjectCard = ({ project, index, onViewDetails, handleContactClick }) 
   </motion.div>
 );
 
+const defaultHomeContent = [{
+  slug: "home-hero",
+  eyebrow: "Available for Projects",
+  name: "Julius Dagana",
+  title: "an Architect of Code.",
+  description: "Architecting full-stack platforms and production-grade RAG pipelines with locally-hosted, fine-tuned LLMs.",
+  primaryAction: "Capture Full-Stack CV",
+  secondaryAction: "Initiate Connection",
+}];
+
 const HomeContent = () => {
   const navigate = useNavigate();
+  const portfolioProjects = usePortfolioContent("projects", projects);
+  const homepageContent = usePortfolioContent("home", defaultHomeContent);
+  const homepageStats = usePortfolioContent("home-stats", [
+    { value: "10+", label: "Satisfied Clients", gradient: "from-blue-600 to-blue-400", icon: <Users className="w-6 h-6 text-blue-600" /> },
+    { value: "20+", label: "Projects Completed", gradient: "from-purple-600 to-purple-400", icon: <Rocket className="w-6 h-6 text-purple-600" /> },
+    { value: "200k+", label: "Lines of Code", gradient: "from-emerald-600 to-emerald-400", icon: <Code2 className="w-6 h-6 text-emerald-600" /> },
+    { value: "2+", label: "Year Experience", gradient: "from-amber-600 to-amber-400", icon: <Trophy className="w-6 h-6 text-amber-600" /> },
+  ]);
+  const heroContent = homepageContent.find((item) => item.slug === "home-hero") || defaultHomeContent[0];
   // Skills data for the enhanced skills section (showing first 8 only)
   const skills = [
     {
@@ -332,17 +353,17 @@ const HomeContent = () => {
             {/* Hero Text */}
             <div className="flex-1 text-center lg:text-left relative z-10 max-w-xl lg:max-w-2xl w-full lg:px-0">
               <div className="inline-block mb-3 sm:mb-4">
-                <span className="text-blue-600 font-semibold text-xs sm:text-sm uppercase tracking-[0.18em] px-3 py-1.5 sm:px-4 sm:py-2 bg-blue-50 rounded-full">Available for Projects</span>
+                <span className="text-blue-600 font-semibold text-xs sm:text-sm uppercase tracking-[0.18em] px-3 py-1.5 sm:px-4 sm:py-2 bg-blue-50 rounded-full">{heroContent.eyebrow}</span>
               </div>
               <h1 className="text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-black text-gray-900 mb-5 sm:mb-6 tracking-tight leading-[1.12] sm:leading-[1.1]">
                 Hello <span className="inline-block animate-bounce-slow">👋</span>
                 <br />
-                I'm <span className="bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 bg-clip-text text-transparent">Julius Dagana</span>
+                I'm <span className="bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 bg-clip-text text-transparent">{heroContent.name}</span>
                 <br />
-                <span className="text-gray-900 sm:whitespace-nowrap">an Architect of Code.</span>
+                <span className="text-gray-900 sm:whitespace-nowrap">{heroContent.title}</span>
               </h1>
               <p className="text-gray-500 text-base sm:text-lg font-medium mb-8 sm:mb-10 max-w-xl mx-auto lg:mx-0 leading-relaxed">
-                Architecting full-stack platforms and production-grade RAG pipelines with locally-hosted, fine-tuned LLMs.
+                {heroContent.description}
               </p>
 
               <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5 justify-center lg:justify-start">
@@ -352,13 +373,13 @@ const HomeContent = () => {
                 >
                   <div className="absolute inset-0 bg-gradient-to-r from-blue-600 to-purple-600 opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
                   <Download className="relative w-5 h-5 group-hover:-translate-y-1 transition-transform" />
-                  <span className="relative uppercase tracking-widest text-xs">Capture Full-Stack CV</span>
+                  <span className="relative uppercase tracking-widest text-xs">{heroContent.primaryAction}</span>
                 </button>
                 <button
                   onClick={handleContactClick}
                   className="group flex items-center gap-3 px-10 py-5 bg-white text-gray-900 border border-gray-100 rounded-2xl font-black transition-all duration-300 hover:border-blue-200 hover:bg-gray-50 uppercase tracking-widest text-xs whitespace-nowrap"
                 >
-                  Initiate Connection
+                  {heroContent.secondaryAction}
                 </button>
               </div>
             </div>
@@ -496,7 +517,7 @@ const HomeContent = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
-            {projects.filter(p => p.category === "featured").map((project, index) => (
+            {portfolioProjects.filter(p => p.category === "featured").map((project, index) => (
               <HomeProjectCard key={project.title} project={project} index={index} onViewDetails={handleViewProjectDetails} handleContactClick={handleContactClick} />
             ))}
           </div>
@@ -516,7 +537,7 @@ const HomeContent = () => {
               </p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
-              {projects.filter(p => p.category === "client").map((project, index) => (
+              {portfolioProjects.filter(p => p.category === "client").map((project, index) => (
                 <HomeProjectCard key={project.title} project={project} index={index} onViewDetails={handleViewProjectDetails} handleContactClick={handleContactClick} />
               ))}
             </div>
@@ -808,32 +829,7 @@ const HomeContent = () => {
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6 lg:gap-8">
-            {[
-              {
-                value: "10+",
-                label: "Satisfied Clients",
-                icon: <Users className="w-6 h-6 text-blue-600" />,
-                gradient: "from-blue-600 to-blue-400"
-              },
-              {
-                value: "20+",
-                label: "Projects Completed",
-                icon: <Rocket className="w-6 h-6 text-purple-600" />,
-                gradient: "from-purple-600 to-purple-400"
-              },
-              {
-                value: "200k+",
-                label: "Lines of Code",
-                icon: <Code2 className="w-6 h-6 text-emerald-600" />,
-                gradient: "from-emerald-600 to-emerald-400"
-              },
-              {
-                value: "2+",
-                label: "Year Experience",
-                icon: <Trophy className="w-6 h-6 text-amber-600" />,
-                gradient: "from-amber-600 to-amber-400"
-              },
-            ].map((stat, index) => (
+            {homepageStats.map((stat, index) => (
               <motion.div
                 key={index}
                 initial={{ opacity: 0, y: 30 }}
@@ -845,7 +841,7 @@ const HomeContent = () => {
                 <div className="inline-flex items-center justify-center p-4 bg-white rounded-2xl shadow-sm mb-6 group-hover:scale-110 transition-transform duration-300">
                   {stat.icon}
                 </div>
-                <h3 className={`text-3xl lg:text-4xl font-extrabold mb-2 bg-gradient-to-r ${stat.gradient} bg-clip-text text-transparent`}>
+                <h3 style={gradientColorStyle(stat.gradient)} className={`text-3xl lg:text-4xl font-extrabold mb-2 bg-gradient-to-r ${stat.gradient} bg-clip-text text-transparent`}>
                   {stat.value}
                 </h3>
                 <p className="text-gray-600 font-bold text-sm tracking-wide uppercase">{stat.label}</p>

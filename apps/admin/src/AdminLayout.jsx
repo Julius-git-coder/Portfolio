@@ -6,6 +6,7 @@ import {
   LogOut,
   Menu,
   MessageSquareText,
+  PanelsTopLeft,
   X,
 } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -22,6 +23,12 @@ const navigationItems = [
     label: "Reviews",
     description: "Manage portfolio feedback",
     icon: MessageSquareText,
+  },
+  {
+    id: "portfolio-content",
+    label: "Portfolio Content",
+    description: "Manage public site content",
+    icon: PanelsTopLeft,
   },
   {
     id: "career-agent",

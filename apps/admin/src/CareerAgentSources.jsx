@@ -11,8 +11,16 @@ const emptyForm = {
 export default function CareerAgentSources() {
   const [form, setForm] = useState(emptyForm);
   const [skillForm, setSkillForm] = useState({ skill: "", evidence_note: "" });
+  const [factForm, setFactForm] = useState({
+    fact_type: "employment",
+    fact: "",
+    evidence_note: "",
+    cv_document_id: "",
+  });
   const [sources, setSources] = useState([]);
   const [profileSkills, setProfileSkills] = useState([]);
+  const [profileFacts, setProfileFacts] = useState([]);
+  const [cvDocuments, setCvDocuments] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [pagination, setPagination] = useState(null);
   const [selectedSource, setSelectedSource] = useState("");
@@ -20,7 +28,9 @@ export default function CareerAgentSources() {
   const [isSaving, setIsSaving] = useState(false);
   const [syncingSource, setSyncingSource] = useState(null);
   const [savingSkill, setSavingSkill] = useState(false);
+  const [savingFact, setSavingFact] = useState(false);
   const [updatingSkill, setUpdatingSkill] = useState(null);
+  const [updatingFact, setUpdatingFact] = useState(null);
   const [evaluatingJob, setEvaluatingJob] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -29,13 +39,17 @@ export default function CareerAgentSources() {
     const query = new URLSearchParams({ page: String(page) });
     if (sourceId) query.set("source_id", sourceId);
 
-    const [sourceResponse, jobResponse, profileResponse] = await Promise.all([
+    const [sourceResponse, jobResponse, profileResponse, factResponse, cvResponse] = await Promise.all([
       adminApi("/admin/career-agent/sources"),
       adminApi(`/admin/career-agent/jobs?${query}`),
       adminApi("/admin/career-agent/profile/skills"),
+      adminApi("/admin/career-agent/profile/facts"),
+      adminApi("/admin/career-agent/cvs"),
     ]);
     setSources(sourceResponse.sources);
     setProfileSkills(profileResponse.skills);
+    setProfileFacts(factResponse.facts);
+    setCvDocuments(cvResponse.documents);
     setJobs(jobResponse.data);
     setPagination({
       currentPage: jobResponse.current_page,
@@ -51,11 +65,15 @@ export default function CareerAgentSources() {
       adminApi("/admin/career-agent/sources"),
       adminApi("/admin/career-agent/jobs"),
       adminApi("/admin/career-agent/profile/skills"),
+      adminApi("/admin/career-agent/profile/facts"),
+      adminApi("/admin/career-agent/cvs"),
     ])
-      .then(([sourceResponse, jobResponse, profileResponse]) => {
+      .then(([sourceResponse, jobResponse, profileResponse, factResponse, cvResponse]) => {
         if (!active) return;
         setSources(sourceResponse.sources);
         setProfileSkills(profileResponse.skills);
+        setProfileFacts(factResponse.facts);
+        setCvDocuments(cvResponse.documents);
         setJobs(jobResponse.data);
         setPagination({
           currentPage: jobResponse.current_page,
@@ -241,6 +259,88 @@ export default function CareerAgentSources() {
     }
   };
 
+  const addFact = async (event) => {
+    event.preventDefault();
+    setSavingFact(true);
+    setError("");
+    setNotice("");
+
+    try {
+      const body = {
+        fact_type: factForm.fact_type,
+        fact: factForm.fact,
+        evidence_note: factForm.evidence_note,
+      };
+      if (factForm.cv_document_id) {
+        body.cv_document_id = Number(factForm.cv_document_id);
+      }
+      const response = await adminApi("/admin/career-agent/profile/facts", {
+        method: "POST",
+        body,
+      });
+      setProfileFacts((current) => [response.fact, ...current]);
+      setFactForm({
+        fact_type: "employment",
+        fact: "",
+        evidence_note: "",
+        cv_document_id: "",
+      });
+      setNotice("Professional fact added as unverified. Verify it against the cited evidence.");
+    } catch (requestError) {
+      setError(requestError.message || "Could not add that professional fact.");
+    } finally {
+      setSavingFact(false);
+    }
+  };
+
+  const updateFactVerification = async (fact) => {
+    const verifying = !fact.is_verified;
+    if (verifying && !window.confirm(
+      `Confirm you checked "${fact.fact}" against the cited evidence and that it accurately describes your experience?`,
+    )) {
+      return;
+    }
+
+    setUpdatingFact(fact.id);
+    setError("");
+    setNotice("");
+    try {
+      const response = await adminApi(`/admin/career-agent/profile/facts/${fact.id}`, {
+        method: "PATCH",
+        body: {
+          is_verified: verifying,
+          evidence_note: fact.evidence_note,
+        },
+      });
+      setProfileFacts((current) => current.map((item) => (
+        item.id === fact.id ? response.fact : item
+      )));
+      setNotice(verifying
+        ? "Professional fact verified and available for supported matching."
+        : "Professional fact unverified and excluded from matching.");
+    } catch (requestError) {
+      setError(requestError.message || "Could not update professional fact verification.");
+    } finally {
+      setUpdatingFact(null);
+    }
+  };
+
+  const removeFact = async (fact) => {
+    if (!window.confirm("Remove this professional fact from the profile?")) return;
+    setUpdatingFact(fact.id);
+    setError("");
+    setNotice("");
+    try {
+      await adminApi(`/admin/career-agent/profile/facts/${fact.id}`, { method: "DELETE" });
+      setProfileFacts((current) => current.filter((item) => item.id !== fact.id));
+      setNotice("Professional fact removed from the profile.");
+    } catch (requestError) {
+      setError(requestError.message || "Could not remove that professional fact.");
+    } finally {
+      setUpdatingFact(null);
+    }
+  };
+
   const evaluateJob = async (job) => {
     setEvaluatingJob(job.id);
     setError("");
@@ -357,6 +457,123 @@ export default function CareerAgentSources() {
                     type="button"
                     disabled={updatingSkill !== null}
                     onClick={() => removeSkill(skill)}
+                    className="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="space-y-4 rounded-xl border border-gray-200 p-4">
+        <div>
+          <h3 className="font-bold">Professional facts and verification</h3>
+          <p className="mt-1 text-sm leading-6 text-gray-600">
+            Add employment, education, certification, project, or achievement facts manually.
+            Facts remain unverified until you review them against the cited evidence. They are
+            encrypted at rest and are never inferred from CV text automatically.
+          </p>
+        </div>
+        <form onSubmit={addFact} className="grid gap-3 sm:grid-cols-2">
+          <label className="space-y-1.5">
+            <span className="block text-sm font-semibold">Fact type</span>
+            <select
+              required
+              value={factForm.fact_type}
+              onChange={(event) => setFactForm((current) => ({ ...current, fact_type: event.target.value }))}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2.5"
+            >
+              <option value="employment">Employment</option>
+              <option value="education">Education</option>
+              <option value="certification">Certification</option>
+              <option value="project">Project</option>
+              <option value="achievement">Achievement</option>
+            </select>
+          </label>
+          <label className="space-y-1.5">
+            <span className="block text-sm font-semibold">CV source (optional)</span>
+            <select
+              value={factForm.cv_document_id}
+              onChange={(event) => setFactForm((current) => ({ ...current, cv_document_id: event.target.value }))}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2.5"
+            >
+              <option value="">No CV source</option>
+              {cvDocuments.map((document) => (
+                <option key={document.id} value={document.id}>{document.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1.5 sm:col-span-2">
+            <span className="block text-sm font-semibold">Professional fact</span>
+            <textarea
+              required
+              rows={3}
+              maxLength={2000}
+              value={factForm.fact}
+              onChange={(event) => setFactForm((current) => ({ ...current, fact: event.target.value }))}
+              placeholder="e.g. Built an internal scheduling platform using Laravel."
+              className="w-full rounded-lg border border-gray-300 px-3 py-2.5"
+            />
+          </label>
+          <label className="space-y-1.5 sm:col-span-2">
+            <span className="block text-sm font-semibold">Evidence reference</span>
+            <input
+              required
+              maxLength={500}
+              value={factForm.evidence_note}
+              onChange={(event) => setFactForm((current) => ({ ...current, evidence_note: event.target.value }))}
+              placeholder="e.g. CV, Project Experience section"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2.5"
+            />
+          </label>
+          <div className="sm:col-span-2">
+            <button
+              type="submit"
+              disabled={savingFact}
+              className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-semibold hover:bg-gray-50 disabled:opacity-50"
+            >
+              {savingFact ? "Adding fact..." : "Add unverified fact"}
+            </button>
+          </div>
+        </form>
+        {isLoading ? (
+          <p role="status" className="text-sm text-gray-600">Loading professional facts...</p>
+        ) : profileFacts.length === 0 ? (
+          <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-600">
+            No professional facts added.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {profileFacts.map((fact) => (
+              <li key={fact.id} className="flex flex-col gap-3 rounded-lg bg-gray-50 p-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <p className="font-semibold">
+                    {fact.fact}
+                    <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-semibold ${
+                      fact.is_verified ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"
+                    }`}>
+                      {fact.is_verified ? "Verified" : "Unverified"}
+                    </span>
+                  </p>
+                  <p className="mt-1 text-xs capitalize text-gray-600">{fact.fact_type}</p>
+                  <p className="mt-1 text-xs text-gray-600">Evidence: {fact.evidence_note}</p>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <button
+                    type="button"
+                    disabled={updatingFact !== null}
+                    onClick={() => updateFactVerification(fact)}
+                    className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-semibold hover:bg-white disabled:opacity-50"
+                  >
+                    {fact.is_verified ? "Unverify" : "Verify"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={updatingFact !== null}
+                    onClick={() => removeFact(fact)}
                     className="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
                   >
                     Remove
