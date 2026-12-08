@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\CareerAgentAuditEvent;
 use App\Models\CareerAgentCvDocument;
+use App\Services\CareerAgent\CareerAgentCvStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -13,11 +14,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 
 class CareerAgentCvController extends Controller
 {
+    public function __construct(private readonly CareerAgentCvStorage $cvStorage) {}
+
     public function index(Request $request): JsonResponse
     {
         $diskName = $this->privateDiskName();
@@ -26,6 +30,7 @@ class CareerAgentCvController extends Controller
             'documents' => CareerAgentCvDocument::query()
                 ->where('user_id', $request->user()->id)
                 ->where('storage_disk', $diskName)
+                ->where('expires_at', '>', now())
                 ->latest('created_at')
                 ->get()
                 ->map(fn (CareerAgentCvDocument $document): array => $this->documentData($document))
@@ -84,6 +89,7 @@ class CareerAgentCvController extends Controller
                 'size_bytes' => $sizeBytes,
                 'storage_disk' => $diskName,
                 'storage_path' => $storagePath,
+                'expires_at' => now()->addDays(config('career_agent.cv_retention_days')),
             ]);
 
             CareerAgentAuditEvent::query()->create([
@@ -118,6 +124,7 @@ class CareerAgentCvController extends Controller
         $document = CareerAgentCvDocument::query()
             ->where('user_id', $request->user()->id)
             ->whereKey($cv)
+            ->where('expires_at', '>', now())
             ->firstOrFail();
         if ($document->storage_disk !== $diskName) {
             abort(503, 'This CV is stored on a disk that is not configured for this environment.');
@@ -181,25 +188,11 @@ class CareerAgentCvController extends Controller
 
     private function privateDiskName(): string
     {
-        $diskName = config('career_agent.cv_storage_disk');
-        if (! is_string($diskName) || trim($diskName) === '') {
-            abort(503, 'Private CV storage is not configured for this environment.');
+        try {
+            return $this->cvStorage->privateDiskName();
+        } catch (InvalidArgumentException $exception) {
+            abort(503, $exception->getMessage());
         }
-
-        $diskConfig = config("filesystems.disks.{$diskName}");
-        if (
-            ! is_array($diskConfig)
-            || ! isset($diskConfig['driver'])
-            || ($diskConfig['visibility'] ?? null) === 'public'
-        ) {
-            abort(503, 'The configured CV storage disk is not private or available.');
-        }
-
-        if (! app()->environment('local', 'testing') && $diskConfig['driver'] !== 's3') {
-            abort(503, 'Non-development CV storage requires a configured private S3-compatible object-storage disk.');
-        }
-
-        return $diskName;
     }
 
     private function documentData(CareerAgentCvDocument $document): array
@@ -211,6 +204,7 @@ class CareerAgentCvController extends Controller
             'mime_type' => $document->mime_type,
             'size_bytes' => $document->size_bytes,
             'created_at' => $document->created_at,
+            'expires_at' => $document->expires_at,
         ];
     }
 }

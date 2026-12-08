@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\CareerAgentAuditEvent;
 use App\Models\CareerAgentCvDocument;
 use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
@@ -40,6 +42,11 @@ class CareerAgentCvTest extends TestCase
             ->assertJsonPath('document.size_bytes', strlen($contents));
 
         $documentId = $response->json('document.id');
+        $createdAt = CarbonImmutable::parse($response->json('document.created_at'));
+        $expiresAt = CarbonImmutable::parse($response->json('document.expires_at'));
+        $retentionSeconds = $expiresAt->getTimestamp() - $createdAt->getTimestamp();
+        $this->assertGreaterThanOrEqual(30 * 24 * 60 * 60, $retentionSeconds);
+        $this->assertLessThanOrEqual((30 * 24 * 60 * 60) + 1, $retentionSeconds);
         $document = CareerAgentCvDocument::query()->findOrFail($documentId);
         $this->assertSame($admin->id, $document->user_id);
         $this->assertNotSame(
@@ -79,6 +86,56 @@ class CareerAgentCvTest extends TestCase
         $this->assertSame(1, CareerAgentAuditEvent::query()->where('event_type', 'cv_uploaded')->count());
         $this->assertSame(1, CareerAgentAuditEvent::query()->where('event_type', 'cv_downloaded')->count());
         $this->assertSame(1, CareerAgentAuditEvent::query()->where('event_type', 'cv_deleted')->count());
+    }
+
+    public function test_expired_cvs_are_hidden_and_purged_without_deleting_unexpired_documents(): void
+    {
+        $admin = $this->signInAdmin();
+        $expiredPath = 'career-agent/cvs/expired.enc';
+        $activePath = 'career-agent/cvs/active.enc';
+        $expiredDocument = $this->createStoredDocument($admin, $expiredPath, CarbonImmutable::now()->subSecond());
+        $activeDocument = $this->createStoredDocument($admin, $activePath, CarbonImmutable::now()->addDay());
+
+        $this->getJson('/api/v1/admin/career-agent/cvs')
+            ->assertOk()
+            ->assertJsonCount(1, 'documents')
+            ->assertJsonPath('documents.0.id', $activeDocument->id);
+        $this->get("/api/v1/admin/career-agent/cvs/{$expiredDocument->id}/download")
+            ->assertNotFound();
+
+        $this->artisan('career-agent:purge-expired-cvs')
+            ->expectsOutput('Deleted 1 expired CV document(s).')
+            ->assertExitCode(0);
+
+        $this->assertDatabaseMissing('career_agent_cv_documents', ['id' => $expiredDocument->id]);
+        $this->assertDatabaseHas('career_agent_cv_documents', ['id' => $activeDocument->id]);
+        Storage::disk('career_agent_private')->assertMissing($expiredPath);
+        Storage::disk('career_agent_private')->assertExists($activePath);
+        $this->assertDatabaseHas('career_agent_audit_events', [
+            'event_type' => 'cv_retention_deleted',
+            'actor_user_id' => null,
+        ]);
+    }
+
+    public function test_expired_cv_purge_is_scheduled_daily_at_two_utc(): void
+    {
+        $event = collect(app(Schedule::class)->events())
+            ->first(fn ($scheduledEvent): bool => str_contains(
+                $scheduledEvent->command,
+                'career-agent:purge-expired-cvs',
+            ));
+
+        $this->assertNotNull($event);
+        $this->assertSame('0 2 * * *', $event->expression);
+    }
+
+    public function test_expired_cv_purge_succeeds_when_storage_is_unconfigured_and_nothing_is_expired(): void
+    {
+        config(['career_agent.cv_storage_disk' => null]);
+
+        $this->artisan('career-agent:purge-expired-cvs')
+            ->expectsOutput('No expired CV documents to delete.')
+            ->assertExitCode(0);
     }
 
     public function test_cv_upload_rejects_unsupported_file_types(): void
@@ -160,5 +217,22 @@ class CareerAgentCvTest extends TestCase
         $this->withSession(['admin_mfa_verified_at' => now()->timestamp]);
 
         return $admin;
+    }
+
+    private function createStoredDocument(User $admin, string $storagePath, CarbonImmutable $expiresAt): CareerAgentCvDocument
+    {
+        $contents = 'encrypted CV content';
+        Storage::disk('career_agent_private')->put($storagePath, Crypt::encryptString($contents));
+
+        return CareerAgentCvDocument::query()->create([
+            'user_id' => $admin->id,
+            'name' => 'Test CV',
+            'original_filename' => basename($storagePath),
+            'mime_type' => 'application/pdf',
+            'size_bytes' => strlen($contents),
+            'storage_disk' => 'career_agent_private',
+            'storage_path' => $storagePath,
+            'expires_at' => $expiresAt,
+        ]);
     }
 }

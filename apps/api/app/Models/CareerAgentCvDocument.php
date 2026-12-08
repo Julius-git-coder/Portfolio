@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'size_bytes',
     'storage_disk',
     'storage_path',
+    'expires_at',
 ])]
 class CareerAgentCvDocument extends Model
 {
@@ -23,6 +24,7 @@ class CareerAgentCvDocument extends Model
             'name' => 'encrypted',
             'original_filename' => 'encrypted',
             'size_bytes' => 'integer',
+            'expires_at' => 'immutable_datetime',
         ];
     }
 

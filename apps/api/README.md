@@ -58,7 +58,15 @@ not parsed or submitted. Local development uses the non-public Laravel local
 disk; production storage is disabled until a private object-storage disk is
 explicitly configured with `CAREER_AGENT_CV_STORAGE_DISK`. The production API
 rejects local-disk CV operations; non-development environments require an
-S3-compatible private disk. Preserve `APP_KEY` backups and configure old
+S3-compatible private disk. CV files and records expire 30 days after upload,
+are immediately hidden from listing and download when expired, and are purged
+daily at 02:00 UTC. Set `CAREER_AGENT_CV_RETENTION_DAYS` to an integer from 1
+through 3650 to choose the retention period for new uploads; existing expiration
+dates do not change. The scheduler must run in each environment (for example,
+configure a once-per-minute `php artisan schedule:run` cron entry); without it,
+expired CVs remain inaccessible but their encrypted files and records are not
+physically removed. Purge audit events remain under the existing audit-log
+retention policy. Preserve `APP_KEY` backups and configure old
 keys through `APP_PREVIOUS_KEYS` before planned key rotation; losing all keys
 that encrypted stored files makes them unrecoverable. Changing storage disks
 does not migrate existing CVs; do not move local development records into
@@ -266,8 +274,8 @@ communications and interview preparation; and agent/queue/audit operations.
    the verified profile/CV source of truth.
 2. Initial dashboard foundation, policy versioning, audit events, pause/resume,
    emergency stop, manual skill verification, mandatory administrator MFA, and
-   encrypted local-development CV management are implemented. Production object
-   storage configuration and a documented retention policy remain before
+   encrypted local-development CV management with 30-day retention are
+   implemented. Production object-storage configuration remains before
    production CV storage.
 3. Greenhouse public discovery is implemented as a manual, discovery-only
    connector; additional official connectors and automated scheduling remain.

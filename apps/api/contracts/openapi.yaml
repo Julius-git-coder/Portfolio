@@ -506,7 +506,7 @@ paths:
     get:
       operationId: listCareerAgentCvDocuments
       summary: List private CV document metadata
-      description: Returns metadata for the authenticated administrator's CVs. File contents are never included in this response.
+      description: Returns metadata for the authenticated administrator's CVs that have not expired. File contents are never included in this response.
       security:
         - adminSession: []
       responses:
@@ -525,7 +525,7 @@ paths:
     post:
       operationId: uploadCareerAgentCvDocument
       summary: Upload and encrypt a private CV
-      description: Accepts PDF or DOCX files up to 4 MB. Uploading stores the document only; it does not parse or submit it.
+      description: Accepts PDF or DOCX files up to 4 MB. Uploading stores the document only; it does not parse or submit it. The CV file and record expire after the configured retention period.
       security:
         - adminSession: []
       parameters:
@@ -899,7 +899,7 @@ components:
           enum: [development_local, private_object_storage]
     CareerAgentCvDocument:
       type: object
-      required: [id, name, original_filename, mime_type, size_bytes, created_at]
+      required: [id, name, original_filename, mime_type, size_bytes, created_at, expires_at]
       properties:
         id:
           type: integer
@@ -917,6 +917,9 @@ components:
           minimum: 1
           maximum: 4194304
         created_at:
+          type: string
+          format: date-time
+        expires_at:
           type: string
           format: date-time
     ReviewInput:

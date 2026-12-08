@@ -112,7 +112,8 @@ export default function CareerAgentDocuments() {
         <h2 id="career-agent-cvs-title" className="text-xl font-bold">Private CV documents</h2>
         <p className="mt-1 text-sm leading-6 text-gray-600">
           Upload PDF or DOCX files up to 4 MB. Files are encrypted by the API before storage,
-          are never publicly linked, and are not parsed or submitted to employers.
+          are never publicly linked, and are not parsed or submitted to employers. CV files
+          and records are permanently deleted after the configured retention period (30 days by default).
         </p>
       </div>
 
@@ -186,6 +187,9 @@ export default function CareerAgentDocuments() {
                     <p className="break-all text-sm text-gray-600">{document.original_filename}</p>
                     <p className="mt-1 text-xs text-gray-500">
                       {document.mime_type} · {formatBytes(document.size_bytes)} · {formatDate(document.created_at)}
+                    </p>
+                    <p className="text-xs text-gray-500">
+                      Auto-deletes {formatDate(document.expires_at)}
                     </p>
                   </div>
                 </div>
