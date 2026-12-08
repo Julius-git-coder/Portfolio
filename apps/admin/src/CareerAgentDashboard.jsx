@@ -11,6 +11,7 @@ import {
 import { adminApi } from "./api.js";
 import CareerAgentSources from "./CareerAgentSources.jsx";
 import CareerAgentDocuments from "./CareerAgentDocuments.jsx";
+import { useToast } from "./ToastProvider.jsx";
 
 const editablePolicyFields = [
   "minimum_match_score",
@@ -52,8 +53,7 @@ export default function CareerAgentDashboard() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isUpdatingControls, setIsUpdatingControls] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const { notify } = useToast();
 
   useEffect(() => {
     let active = true;
@@ -67,7 +67,7 @@ export default function CareerAgentDashboard() {
       })
       .catch((requestError) => {
         if (active) {
-          setError(requestError.message || "Could not load career-agent settings.");
+          notify(requestError.message || "Could not load career-agent settings.", { type: "error" });
         }
       })
       .finally(() => {
@@ -77,7 +77,7 @@ export default function CareerAgentDashboard() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [notify]);
 
   const updatePolicyField = (field, value) => {
     setPolicy((current) => ({ ...current, [field]: value }));
@@ -86,8 +86,6 @@ export default function CareerAgentDashboard() {
   const savePolicy = async (event) => {
     event.preventDefault();
     setIsSaving(true);
-    setError("");
-    setNotice("");
 
     try {
       const body = Object.fromEntries(
@@ -101,9 +99,9 @@ export default function CareerAgentDashboard() {
         body,
       });
       setPolicy(response.policy);
-      setNotice(`Policy version ${response.policy.version} saved.`);
+      notify(`Policy version ${response.policy.version} saved.`);
     } catch (requestError) {
-      setError(requestError.message || "Could not save policy settings.");
+      notify(requestError.message || "Could not save policy settings.", { type: "error" });
     } finally {
       setIsSaving(false);
     }
@@ -119,21 +117,19 @@ export default function CareerAgentDashboard() {
     }
 
     setIsUpdatingControls(true);
-    setError("");
-    setNotice("");
     try {
       const response = await adminApi("/admin/career-agent/controls", {
         method: "PATCH",
         body: nextControls,
       });
       setControls(response.controls);
-      setNotice(response.controls.emergency_stop
+      notify(response.controls.emergency_stop
         ? "Emergency stop is active."
         : response.controls.is_paused
           ? "Career-agent processing is paused."
           : "Control settings updated.");
     } catch (requestError) {
-      setError(requestError.message || "Could not update career-agent controls.");
+      notify(requestError.message || "Could not update career-agent controls.", { type: "error" });
     } finally {
       setIsUpdatingControls(false);
     }
@@ -148,17 +144,6 @@ export default function CareerAgentDashboard() {
             sensitive, or uncertain cases must be routed to an exception instead.
           </p>
         </section>
-
-        {error && (
-          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-            {error}
-          </div>
-        )}
-        {notice && (
-          <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-            {notice}
-          </div>
-        )}
 
         {isLoading ? (
           <div role="status" className="flex items-center gap-2 rounded-2xl bg-white p-6 text-gray-600 shadow-sm">
@@ -352,11 +337,7 @@ export default function CareerAgentDashboard() {
               </p>
             </div>
           </>
-        ) : (
-          <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            Career-agent settings were not returned by the API. No policy changes have been applied.
-          </div>
-        )}
+        ) : null}
         {!isLoading && <CareerAgentDocuments />}
         {!isLoading && <CareerAgentSources />}
     </main>

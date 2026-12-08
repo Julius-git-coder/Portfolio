@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { adminApi } from "./api.js";
+import { prepareImageForUpload } from "./imageUpload.js";
 import { Plus, X } from "lucide-react";
+import { useToast } from "./ToastProvider.jsx";
 
 const sections = [
   ["projects", "Projects"],
@@ -107,9 +109,9 @@ export default function PortfolioContentManager() {
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const formDialogRef = useRef(null);
+  const toastContainerRef = useRef(null);
+  const { notify, registerToastContainer } = useToast();
 
   useEffect(() => {
     let active = true;
@@ -150,7 +152,7 @@ export default function PortfolioContentManager() {
           });
       })
       .catch((requestError) => {
-        if (active) setError(requestError.message || "Could not load portfolio content.");
+        if (active) notify(requestError.message || "Could not load portfolio content.", { type: "error" });
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -160,17 +162,20 @@ export default function PortfolioContentManager() {
     setContent(emptyContent[section]);
     setIsPublished(true);
     setSortOrder("0");
-    setError("");
-    setNotice("");
     return () => {
       active = false;
     };
-  }, [section]);
+  }, [notify, section]);
 
   useEffect(() => {
     const dialog = formDialogRef.current;
     if (isFormOpen && dialog && !dialog.open) dialog.showModal();
   }, [isFormOpen]);
+
+  useEffect(() => {
+    registerToastContainer(isFormOpen ? toastContainerRef.current : null);
+    return () => registerToastContainer(null);
+  }, [isFormOpen, registerToastContainer]);
 
   const resetForm = () => {
     setEditingId(null);
@@ -182,8 +187,6 @@ export default function PortfolioContentManager() {
 
   const openCreateForm = () => {
     resetForm();
-    setError("");
-    setNotice("");
     setIsFormOpen(true);
   };
 
@@ -192,8 +195,6 @@ export default function PortfolioContentManager() {
     if (formDialogRef.current?.open) formDialogRef.current.close();
     setIsFormOpen(false);
     resetForm();
-    setError("");
-    setNotice("");
   };
 
   const editItem = (item) => {
@@ -205,15 +206,11 @@ export default function PortfolioContentManager() {
       ...item.content,
       ...(item.content.gradient ? { gradient: pickerColor(item.content.gradient) } : {}),
     });
-    setError("");
-    setNotice("");
     setIsFormOpen(true);
   };
 
   const saveItem = async (event) => {
     event.preventDefault();
-    setError("");
-    setNotice("");
 
     setIsSaving(true);
     try {
@@ -230,15 +227,15 @@ export default function PortfolioContentManager() {
       );
       if (editingId) {
         setItems((current) => current.map((item) => item.id === editingId ? response.item : item));
-        setNotice("Portfolio content updated.");
+        notify("Portfolio content updated.");
       } else {
         setItems((current) => [...current, response.item].sort((a, b) => a.sort_order - b.sort_order));
-        setNotice("Portfolio content created.");
+        notify("Portfolio content created.");
       }
       resetForm();
       setIsFormOpen(false);
     } catch (requestError) {
-      setError(requestError.message || "Could not save portfolio content.");
+      notify(requestError.message || "Could not save portfolio content.", { type: "error" });
     } finally {
       setIsSaving(false);
     }
@@ -249,20 +246,21 @@ export default function PortfolioContentManager() {
     event.target.value = "";
     if (!file) return;
 
-    const body = new FormData();
-    body.set("file", file);
     setIsUploadingImage(true);
-    setError("");
-    setNotice("");
     try {
+      const uploadFile = await prepareImageForUpload(file);
+      const body = new FormData();
+      body.set("file", uploadFile);
       const response = await adminApi("/admin/portfolio-content/images", {
         method: "POST",
         body,
       });
       setContent((current) => ({ ...current, [fieldKey]: response.image.url }));
-      setNotice(`${fieldLabel} uploaded. Save this item to publish it.`);
+      notify(
+        `${fieldLabel} uploaded${uploadFile !== file ? " and optimized" : ""}. Save this item to publish it.`,
+      );
     } catch (requestError) {
-      setError(requestError.message || `Could not upload the ${fieldLabel.toLowerCase()}.`);
+      notify(requestError.message || `Could not upload the ${fieldLabel.toLowerCase()}.`, { type: "error" });
     } finally {
       setIsUploadingImage(false);
     }
@@ -270,15 +268,13 @@ export default function PortfolioContentManager() {
 
   const deleteItem = async (item) => {
     if (!window.confirm(`Remove "${item.slug}" from ${sectionLabel(section)}?`)) return;
-    setError("");
-    setNotice("");
     try {
       await adminApi(`/admin/portfolio-content/${item.id}`, { method: "DELETE" });
       setItems((current) => current.filter((entry) => entry.id !== item.id));
       if (editingId === item.id) resetForm();
-      setNotice("Portfolio content deleted.");
+      notify("Portfolio content deleted.");
     } catch (requestError) {
-      setError(requestError.message || "Could not delete portfolio content.");
+      notify(requestError.message || "Could not delete portfolio content.", { type: "error" });
     }
   };
 
@@ -305,9 +301,6 @@ export default function PortfolioContentManager() {
           {sections.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
       </label>
-
-      {error && !isFormOpen && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
-      {notice && !isFormOpen && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
@@ -377,9 +370,10 @@ export default function PortfolioContentManager() {
           onClick={(event) => {
             if (event.target === formDialogRef.current) closeForm();
           }}
-          className="fixed inset-0 m-auto max-h-[min(90dvh,52rem)] w-[min(48rem,calc(100%-2rem))] max-w-none overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm"
+          className="fixed inset-0 m-auto max-h-[min(90dvh,52rem)] w-[min(48rem,calc(100%-2rem))] max-w-none overflow-visible rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm"
         >
-        <form onSubmit={saveItem} className="flex max-h-[min(90dvh,52rem)] flex-col">
+        <div ref={toastContainerRef} />
+        <form onSubmit={saveItem} className="flex max-h-[min(90dvh,52rem)] flex-col overflow-hidden rounded-2xl">
           <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-6 py-5">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.14em] text-blue-700">
@@ -403,8 +397,6 @@ export default function PortfolioContentManager() {
             </button>
           </div>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
-            {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-            {notice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
             <label className="block space-y-1.5">
             <span className="text-sm font-semibold">Slug</span>
             <input
@@ -457,7 +449,9 @@ export default function PortfolioContentManager() {
                     disabled={isUploadingImage}
                     className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-4 file:py-2 file:font-semibold file:text-blue-700 hover:file:bg-blue-100 disabled:opacity-50"
                   />
-                  <p className="text-xs text-gray-500">JPEG, PNG, or WebP; up to 4 MB and 4000 × 4000 pixels.</p>
+                  <p className="text-xs text-gray-500">
+                    JPEG, PNG, or WebP. Images over 4 MB or 4000 pixels wide/tall are optimized automatically.
+                  </p>
                   {content[key] && (
                     <img
                       src={content[key]}
@@ -509,7 +503,7 @@ export default function PortfolioContentManager() {
               Cancel
             </button>
             <button type="submit" disabled={isSaving || isUploadingImage} className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50">
-              {isUploadingImage ? "Uploading image…" : isSaving ? "Saving…" : editingId ? "Save changes" : "Create item"}
+              {isUploadingImage ? "Processing image…" : isSaving ? "Saving…" : editingId ? "Save changes" : "Create item"}
             </button>
           </div>
         </form>

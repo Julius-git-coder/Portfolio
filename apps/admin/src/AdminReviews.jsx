@@ -23,6 +23,7 @@ import AdminOverview from "./AdminOverview.jsx";
 import CareerAgentDashboard from "./CareerAgentDashboard.jsx";
 import AdminMfaGate from "./AdminMfaGate.jsx";
 import PortfolioContentManager from "./PortfolioContentManager.jsx";
+import { useToast } from "./ToastProvider.jsx";
 
 const formatDate = (date) => {
   if (!date) return "Recently";
@@ -58,8 +59,6 @@ const AdminReviews = () => {
     () => new URLSearchParams(window.location.search).get("email") || "daganajulius5@gmail.com",
   );
   const [password, setPassword] = useState("");
-  const [authError, setAuthError] = useState("");
-  const [authNotice, setAuthNotice] = useState("");
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [isSendingReset, setIsSendingReset] = useState(false);
   const [resetToken, setResetToken] = useState(
@@ -76,8 +75,8 @@ const AdminReviews = () => {
   const [sortBy, setSortBy] = useState("newest");
   const [reviewToDelete, setReviewToDelete] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [toastMessage, setToastMessage] = useState(null);
   const [activeSection, setActiveSection] = useState("overview");
+  const { notify } = useToast();
 
   useEffect(() => {
     let active = true;
@@ -93,7 +92,7 @@ const AdminReviews = () => {
         if (!active) return;
         setIsAuthenticated(false);
         if (error.status !== 401) {
-          setAuthError("Unable to reach the admin API. Check the API server and try again.");
+          notify("Unable to reach the admin API. Check the API server and try again.", { type: "error" });
         }
       } finally {
         if (active) setAuthReady(true);
@@ -103,7 +102,7 @@ const AdminReviews = () => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [notify]);
 
   useEffect(() => {
     const handleMfaRequired = (event) => {
@@ -113,12 +112,6 @@ const AdminReviews = () => {
     window.addEventListener("admin:mfa-required", handleMfaRequired);
     return () => window.removeEventListener("admin:mfa-required", handleMfaRequired);
   }, []);
-
-  useEffect(() => {
-    if (!toastMessage) return;
-    const timer = setTimeout(() => setToastMessage(null), 3000);
-    return () => clearTimeout(timer);
-  }, [toastMessage]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -133,7 +126,7 @@ const AdminReviews = () => {
         console.error("Could not load reviews:", error);
         if (active) {
           setReviewsError(error.message || "Review summary is unavailable.");
-          setToastMessage("Unable to load reviews. Check the API connection.");
+          notify("Unable to load reviews. Check the API connection.", { type: "error" });
         }
       })
       .finally(() => {
@@ -143,12 +136,10 @@ const AdminReviews = () => {
     return () => {
       active = false;
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, notify]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    setAuthError("");
-    setAuthNotice("");
 
     if (resetToken) {
       await handlePasswordResetSubmit();
@@ -168,23 +159,20 @@ const AdminReviews = () => {
       setPassword("");
       setMfaStatus(result.mfa_status);
       setIsAuthenticated(result.mfa_status === "verified");
-      if (result.mfa_status === "verified") setToastMessage("Welcome back, Julius!");
+      if (result.mfa_status === "verified") notify("Welcome back, Julius!");
     } catch (error) {
       console.error("Admin sign-in failed:", error);
-      setAuthError(error.status === 429
+      notify(error.status === 429
         ? "Too many sign-in attempts. Wait a little and try again."
         : error.status === 422
           ? "The email or password is incorrect."
-          : error.message || "Sign-in failed. Please try again.");
+          : error.message || "Sign-in failed. Please try again.", { type: "error" });
     } finally {
       setIsSigningIn(false);
     }
   };
 
   const handlePasswordReset = async () => {
-    setAuthError("");
-    setAuthNotice("");
-
     if (!emailInputRef.current?.reportValidity()) return;
 
     setIsSendingReset(true);
@@ -193,10 +181,10 @@ const AdminReviews = () => {
         method: "POST",
         body: { email: email.trim() },
       });
-      setAuthNotice("If an account exists for that email, a password reset link has been sent.");
+      notify("If an account exists for that email, a password reset link has been sent.", { type: "info" });
     } catch (error) {
       console.error("Password reset request failed:", error);
-      setAuthError(error.message || "Unable to send a reset email. Please try again.");
+      notify(error.message || "Unable to send a reset email. Please try again.", { type: "error" });
     } finally {
       setIsSendingReset(false);
     }
@@ -218,14 +206,14 @@ const AdminReviews = () => {
       setResetToken("");
       setResetPassword("");
       setResetPasswordConfirmation("");
-      setAuthNotice("Password updated. You can now sign in.");
+      notify("Password updated. You can now sign in.");
       window.history.replaceState({}, "", window.location.pathname);
       await refreshCsrfToken();
     } catch (error) {
       console.error("Password reset failed:", error);
-      setAuthError(error.status === 422
+      notify(error.status === 422
         ? error.message || "The reset link is invalid or the password does not meet the requirements."
-        : error.message || "Unable to reset the password. Please try again.");
+        : error.message || "Unable to reset the password. Please try again.", { type: "error" });
     } finally {
       setIsSigningIn(false);
     }
@@ -235,8 +223,6 @@ const AdminReviews = () => {
     setResetToken("");
     setResetPassword("");
     setResetPasswordConfirmation("");
-    setAuthError("");
-    setAuthNotice("");
     window.history.replaceState({}, "", window.location.pathname);
   };
 
@@ -250,7 +236,7 @@ const AdminReviews = () => {
       return true;
     } catch (error) {
       console.error("Admin sign-out failed:", error);
-      setToastMessage("Unable to sign out. Please try again.");
+      notify("Unable to sign out. Please try again.", { type: "error" });
       return false;
     }
   };
@@ -264,11 +250,11 @@ const AdminReviews = () => {
         method: "DELETE",
       });
       setReviews((current) => current.filter((review) => review.id !== reviewToDelete.id));
-      setToastMessage(`Review by "${reviewToDelete.name}" was permanently deleted.`);
+      notify(`Review by "${reviewToDelete.name}" was permanently deleted.`);
       setReviewToDelete(null);
     } catch (error) {
       console.error("Failed to delete review:", error);
-      setToastMessage(error.message || "Failed to delete review. Please try again.");
+      notify(error.message || "Failed to delete review. Please try again.", { type: "error" });
     } finally {
       setIsDeleting(false);
     }
@@ -322,7 +308,7 @@ const AdminReviews = () => {
         onVerified={() => {
           setMfaStatus("verified");
           setIsAuthenticated(true);
-          setToastMessage("Welcome back, Julius!");
+          notify("Welcome back, Julius!");
         }}
         onLogout={handleLogout}
       />
@@ -366,11 +352,7 @@ const AdminReviews = () => {
                 autoComplete="username"
                 required
                 value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  setAuthError("");
-                  setAuthNotice("");
-                }}
+                onChange={(e) => setEmail(e.target.value)}
                 className="w-full px-4 py-3.5 bg-gray-950 border border-gray-800 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
               />
             </div>
@@ -437,19 +419,6 @@ const AdminReviews = () => {
               >
                 Back to sign in
               </button>
-            )}
-
-            {authError && (
-              <p role="alert" className="text-xs flex items-center gap-1 text-red-400">
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                {authError}
-              </p>
-            )}
-
-            {authNotice && (
-              <p role="status" className="text-sm text-emerald-400">
-                {authNotice}
-              </p>
             )}
 
             <button
@@ -783,20 +752,6 @@ const AdminReviews = () => {
         )}
       </AnimatePresence>
 
-      {/* Floating Toast Notification */}
-      <AnimatePresence>
-        {toastMessage && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
-            className="fixed bottom-6 right-6 z-50 bg-gray-900 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 border border-gray-800"
-          >
-            <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-            <span className="text-sm font-semibold">{toastMessage}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
         </>
       )}
     </AdminLayout>

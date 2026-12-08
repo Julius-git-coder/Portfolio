@@ -1,25 +1,23 @@
 import { useState } from "react";
 import { KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { adminApi, refreshCsrfToken } from "./api.js";
+import { useToast } from "./ToastProvider.jsx";
 
 const AdminMfaGate = ({ status, onVerified, onLogout }) => {
   const [mode, setMode] = useState(status === "setup_required" ? "setup" : "challenge");
   const [setup, setSetup] = useState(null);
   const [code, setCode] = useState("");
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [recoveryCodes, setRecoveryCodes] = useState([]);
   const [codesSaved, setCodesSaved] = useState(false);
+  const { notify } = useToast();
 
   const beginSetup = async () => {
     setBusy(true);
-    setError("");
-    setNotice("");
     try {
       setSetup(await adminApi("/admin/mfa/setup", { method: "POST", body: {} }));
     } catch (requestError) {
-      setError(requestError.message || "Unable to start authenticator setup.");
+      notify(requestError.message || "Unable to start authenticator setup.", { type: "error" });
     } finally {
       setBusy(false);
     }
@@ -28,7 +26,6 @@ const AdminMfaGate = ({ status, onVerified, onLogout }) => {
   const confirmSetup = async (event) => {
     event.preventDefault();
     setBusy(true);
-    setError("");
     try {
       const result = await adminApi("/admin/mfa/confirm", {
         method: "POST",
@@ -38,8 +35,9 @@ const AdminMfaGate = ({ status, onVerified, onLogout }) => {
       setCode("");
       setRecoveryCodes(result.recovery_codes);
       setMode("recovery_codes");
+      notify("Authenticator enabled. Save your recovery codes before continuing.");
     } catch (requestError) {
-      setError(requestError.message || "Authenticator confirmation failed.");
+      notify(requestError.message || "Authenticator confirmation failed.", { type: "error" });
     } finally {
       setBusy(false);
     }
@@ -48,8 +46,6 @@ const AdminMfaGate = ({ status, onVerified, onLogout }) => {
   const verifyChallenge = async (event) => {
     event.preventDefault();
     setBusy(true);
-    setError("");
-    setNotice("");
     try {
       const body = mode === "recovery" ? { recovery_code: code } : { code };
       const result = await adminApi("/admin/mfa/challenge", { method: "POST", body });
@@ -58,12 +54,12 @@ const AdminMfaGate = ({ status, onVerified, onLogout }) => {
       if (result.mfa_status === "setup_required") {
         setSetup(null);
         setMode("setup");
-        setNotice(result.message || "Set up a new authenticator to continue.");
+        notify(result.message || "Set up a new authenticator to continue.", { type: "info" });
         return;
       }
       onVerified();
     } catch (requestError) {
-      setError(requestError.message || "The verification code was not accepted.");
+      notify(requestError.message || "The verification code was not accepted.", { type: "error" });
     } finally {
       setBusy(false);
     }
@@ -182,7 +178,6 @@ const AdminMfaGate = ({ status, onVerified, onLogout }) => {
               type="button"
               onClick={() => {
                 setCode("");
-                setError("");
                 setMode(mode === "recovery" ? "challenge" : "recovery");
               }}
               className="w-full py-2 text-sm text-blue-300 hover:text-blue-200"
@@ -219,9 +214,6 @@ const AdminMfaGate = ({ status, onVerified, onLogout }) => {
           </div>
         )}
 
-        {notice && <p role="status" className="mt-4 text-sm text-amber-300">{notice}</p>}
-        {error && <p role="alert" className="mt-4 text-sm text-red-300">{error}</p>}
-
         <div className="mt-7 flex items-center justify-between border-t border-gray-800 pt-5">
           {mode === "setup" && setup ? (
             <button
@@ -229,7 +221,6 @@ const AdminMfaGate = ({ status, onVerified, onLogout }) => {
               onClick={() => {
                 setSetup(null);
                 setCode("");
-                setError("");
               }}
               className="text-sm text-gray-400 hover:text-white"
             >

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ExternalLink, LoaderCircle, RefreshCw, ShieldCheck } from "lucide-react";
 import { adminApi } from "./api.js";
+import { useToast } from "./ToastProvider.jsx";
 
 const emptyForm = {
   company_name: "",
@@ -34,6 +35,15 @@ export default function CareerAgentSources() {
   const [evaluatingJob, setEvaluatingJob] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const { notify } = useToast();
+
+  useEffect(() => {
+    if (error) notify(error, { type: "error" });
+  }, [error, notify]);
+
+  useEffect(() => {
+    if (notice) notify(notice);
+  }, [notice, notify]);
 
   const refreshData = useCallback(async (page = 1, sourceId = selectedSource) => {
     const query = new URLSearchParams({ page: String(page) });
@@ -584,17 +594,6 @@ export default function CareerAgentSources() {
           </ul>
         )}
       </div>
-
-      {error && (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-          {error}
-        </div>
-      )}
-      {notice && (
-        <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-          {notice}
-        </div>
-      )}
 
       <form onSubmit={addSource} className="grid gap-3 rounded-xl bg-gray-50 p-4 md:grid-cols-2">
         <label className="space-y-1.5">

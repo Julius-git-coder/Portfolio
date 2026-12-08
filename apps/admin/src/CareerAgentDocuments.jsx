@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, Eye, FileText, LoaderCircle, Trash2, Upload } from "lucide-react";
 import { adminApi } from "./api.js";
+import { useToast } from "./ToastProvider.jsx";
 
 const formatBytes = (bytes) => {
   if (bytes < 1024) return `${bytes} B`;
@@ -22,9 +23,8 @@ export default function CareerAgentDocuments() {
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [isSavingPreviewSkill, setIsSavingPreviewSkill] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const fileInputRef = useRef(null);
+  const { notify } = useToast();
 
   const loadDocuments = async () => {
     const response = await adminApi("/admin/career-agent/cvs");
@@ -45,7 +45,7 @@ export default function CareerAgentDocuments() {
       .catch((requestError) => {
         if (active) {
           setStorageReady(false);
-          setError(requestError.message || "Could not load CV documents.");
+          notify(requestError.message || "Could not load CV documents.", { type: "error" });
         }
       })
       .finally(() => {
@@ -55,18 +55,16 @@ export default function CareerAgentDocuments() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [notify]);
 
   const uploadDocument = async (event) => {
     event.preventDefault();
     if (!file) {
-      setError("Choose a PDF or DOCX file to upload.");
+      notify("Choose a PDF or DOCX file to upload.", { type: "error" });
       return;
     }
 
     setIsUploading(true);
-    setError("");
-    setNotice("");
     const body = new FormData();
     body.set("name", name);
     body.set("file", file);
@@ -78,14 +76,14 @@ export default function CareerAgentDocuments() {
       if (fileInputRef.current) fileInputRef.current.value = "";
       try {
         await loadDocuments();
-        setNotice("CV uploaded and encrypted for private storage.");
+        notify("CV uploaded and encrypted for private storage.");
       } catch (refreshError) {
         setStorageReady(false);
-        setError(`CV uploaded, but the document list could not be refreshed: ${refreshError.message}`);
+        notify(`CV uploaded, but the document list could not be refreshed: ${refreshError.message}`, { type: "error" });
       }
     } catch (requestError) {
       if (requestError.status === 503) setStorageReady(false);
-      setError(requestError.message || "Could not upload this CV.");
+      notify(requestError.message || "Could not upload this CV.", { type: "error" });
     } finally {
       setIsUploading(false);
     }
@@ -93,8 +91,6 @@ export default function CareerAgentDocuments() {
 
   const deleteDocument = async (document) => {
     if (!window.confirm(`Permanently delete "${document.name}"?`)) return;
-    setError("");
-    setNotice("");
     try {
       await adminApi(`/admin/career-agent/cvs/${document.id}`, { method: "DELETE" });
       if (extraction?.document_id === document.id) {
@@ -103,22 +99,20 @@ export default function CareerAgentDocuments() {
       }
       try {
         await loadDocuments();
-        setNotice("CV document deleted.");
+        notify("CV document deleted.");
       } catch (refreshError) {
         setStorageReady(false);
-        setError(`CV deleted, but the document list could not be refreshed: ${refreshError.message}`);
+        notify(`CV deleted, but the document list could not be refreshed: ${refreshError.message}`, { type: "error" });
       }
     } catch (requestError) {
       if (requestError.status === 503) setStorageReady(false);
-      setError(requestError.message || "Could not delete this CV.");
+      notify(requestError.message || "Could not delete this CV.", { type: "error" });
     }
   };
 
   const extractDocumentText = async (document) => {
     setExtractingDocumentId(document.id);
     setExtraction(null);
-    setError("");
-    setNotice("");
 
     try {
       const response = await adminApi(`/admin/career-agent/cvs/${document.id}/extract`, {
@@ -128,7 +122,7 @@ export default function CareerAgentDocuments() {
       setExtraction({ ...response, document_name: document.name });
     } catch (requestError) {
       if (requestError.status === 503) setStorageReady(false);
-      setError(requestError.message || "Could not extract text from this CV.");
+      notify(requestError.message || "Could not extract text from this CV.", { type: "error" });
     } finally {
       setExtractingDocumentId(null);
     }
@@ -139,8 +133,6 @@ export default function CareerAgentDocuments() {
     if (!extraction || !skillDraft.trim()) return;
 
     setIsSavingPreviewSkill(true);
-    setError("");
-    setNotice("");
     try {
       const response = await adminApi("/admin/career-agent/profile/skills", {
         method: "POST",
@@ -150,12 +142,12 @@ export default function CareerAgentDocuments() {
         },
       });
       setSkillDraft("");
-      setNotice(
+      notify(
         `${response.skill.skill} was added as unverified. Verify it in Profile skills before matching can use it.`,
       );
       window.dispatchEvent(new Event("career-agent:profile-skills-updated"));
     } catch (requestError) {
-      setError(requestError.message || "Could not add that unverified profile skill.");
+      notify(requestError.message || "Could not add that unverified profile skill.", { type: "error" });
     } finally {
       setIsSavingPreviewSkill(false);
     }
@@ -180,9 +172,6 @@ export default function CareerAgentDocuments() {
           disabled until a private object-storage disk is configured.
         </p>
       )}
-
-      {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-      {notice && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
 
       <form onSubmit={uploadDocument} className="grid gap-4 rounded-xl border border-gray-200 bg-gray-50 p-4 sm:grid-cols-2">
         <label className="space-y-2">

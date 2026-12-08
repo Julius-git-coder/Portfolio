@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   BriefcaseBusiness,
-  ExternalLink,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -9,7 +8,6 @@ import {
   PanelsTopLeft,
   X,
 } from "lucide-react";
-import { Link } from "react-router-dom";
 
 const navigationItems = [
   {
@@ -98,25 +96,6 @@ function SidebarContent({ activeSection, onNavigate, onLogout, closeMobile }) {
             Greenhouse discovery is available; application submission is not enabled.
           </p>
         </div>
-        <p className="px-3 pt-1 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500">
-          Quick links
-        </p>
-        <Link
-          to="/"
-          onClick={closeMobile}
-          className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-        >
-          <ExternalLink className="h-4 w-4" />
-          View portfolio
-        </Link>
-        <Link
-          to="/review"
-          onClick={closeMobile}
-          className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-        >
-          <ExternalLink className="h-4 w-4" />
-          View public reviews
-        </Link>
         <button
           type="button"
           onClick={() => {

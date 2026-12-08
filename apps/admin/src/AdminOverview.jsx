@@ -5,11 +5,13 @@ import {
   ArrowUpRight,
   BriefcaseBusiness,
   CircleAlert,
+  ExternalLink,
   MessageSquareText,
   ShieldAlert,
   Star,
 } from "lucide-react";
 import { adminApi } from "./api.js";
+import { useToast } from "./ToastProvider.jsx";
 
 function SummaryMetric({ label, value, caption, icon: Icon, tone }) {
   return (
@@ -166,6 +168,7 @@ export default function AdminOverview({
   const [careerAgent, setCareerAgent] = useState(null);
   const [careerAgentLoading, setCareerAgentLoading] = useState(true);
   const [careerAgentError, setCareerAgentError] = useState("");
+  const { notify } = useToast();
 
   useEffect(() => {
     let active = true;
@@ -175,7 +178,11 @@ export default function AdminOverview({
         if (active) setCareerAgent(response);
       })
       .catch((error) => {
-        if (active) setCareerAgentError(error.message || "Career Agent summary is unavailable.");
+        if (active) {
+          const message = error.message || "Career Agent summary is unavailable.";
+          setCareerAgentError(message);
+          notify(message, { type: "error" });
+        }
       })
       .finally(() => {
         if (active) setCareerAgentLoading(false);
@@ -184,7 +191,7 @@ export default function AdminOverview({
     return () => {
       active = false;
     };
-  }, []);
+  }, [notify]);
 
   const averageRating = reviews.length
     ? (reviews.reduce((sum, review) => sum + (Number(review.rating) || 0), 0) / reviews.length).toFixed(1)
@@ -256,12 +263,6 @@ export default function AdminOverview({
         />
       </section>
 
-      {reviewsError && (
-        <p role="status" className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          Review data could not be loaded. Check the API connection and refresh the page.
-        </p>
-      )}
-
       <section aria-label="Workspace details" className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,0.85fr)]">
         <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           {reviewsLoading ? (
@@ -318,11 +319,7 @@ export default function AdminOverview({
           <div className="space-y-5 p-5 sm:p-6">
             {careerAgentLoading ? (
               <p role="status" className="text-sm text-slate-500">Loading readiness...</p>
-            ) : careerAgentError ? (
-              <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-                {careerAgentError}
-              </p>
-            ) : (
+            ) : careerAgentError ? null : (
               <>
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-sm font-medium text-slate-500">Readiness</span>
@@ -373,6 +370,43 @@ export default function AdminOverview({
             </button>
           </div>
         </article>
+      </section>
+
+      <section aria-labelledby="admin-quick-links-title" className="mt-6">
+        <div className="mb-3">
+          <h2 id="admin-quick-links-title" className="text-lg font-bold text-slate-950">
+            Quick links
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Open the public-facing portfolio or reviews page.
+          </p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <a
+            href="/"
+            target="_blank"
+            rel="noreferrer"
+            className="group flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-blue-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            <span>
+              <span className="block font-semibold text-slate-900">View portfolio</span>
+              <span className="mt-1 block text-sm text-slate-500">Open the public website</span>
+            </span>
+            <ExternalLink aria-hidden="true" className="h-5 w-5 shrink-0 text-slate-400 transition group-hover:text-blue-600" />
+          </a>
+          <a
+            href="/review"
+            target="_blank"
+            rel="noreferrer"
+            className="group flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-blue-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            <span>
+              <span className="block font-semibold text-slate-900">View public reviews</span>
+              <span className="mt-1 block text-sm text-slate-500">See the public reviews page</span>
+            </span>
+            <ExternalLink aria-hidden="true" className="h-5 w-5 shrink-0 text-slate-400 transition group-hover:text-blue-600" />
+          </a>
+        </div>
       </section>
     </main>
   );
