@@ -93,7 +93,11 @@ const RenderProjectCard = ({ project, index, isHighlighted, cardRef }) => (
             glowIntensity={0.65}
             colors={["#60a5fa", "#818cf8", "#38bdf8"]}
           >
-            <div className="flex items-center gap-2 flex-wrap sm:group-hover:max-h-52 sm:group-hover:gap-1 sm:group-hover:overflow-hidden">
+            <div
+              aria-label={`${project.title} skills`}
+              tabIndex={0}
+              className="project-skills-scroll flex items-center gap-2 flex-wrap sm:group-hover:max-h-36 sm:group-hover:gap-1 sm:group-hover:overflow-y-auto sm:group-hover:overscroll-contain focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400"
+            >
               {project.tech.map((skill, i) => (
                 <span
                   key={`${project.title}-${skill}-${i}`}
