@@ -1,6 +1,7 @@
 import React, { createElement, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
+import BorderGlow from "../components/BorderGlow";
 import {
   ExternalLink,
   Github,
@@ -22,7 +23,7 @@ const RenderProjectCard = ({ project, index, isHighlighted, cardRef }) => (
     whileInView={{ opacity: 1, y: 0 }}
     viewport={{ once: true }}
     transition={{ duration: 0.6, delay: index * 0.2 }}
-    className={`group relative h-[30rem] rounded-3xl overflow-hidden transition-all duration-500 hover:-translate-y-2 ${
+    className={`project-card group relative h-[30rem] rounded-3xl overflow-hidden transition-all duration-500 hover:-translate-y-2 ${
       isHighlighted
         ? "ring-4 ring-blue-500 ring-offset-4 ring-offset-gray-900 shadow-2xl shadow-blue-500/50 scale-[1.02]"
         : "shadow-lg hover:shadow-2xl"
@@ -41,74 +42,87 @@ const RenderProjectCard = ({ project, index, isHighlighted, cardRef }) => (
       <div className="absolute inset-0 bg-gradient-to-t from-gray-900 via-gray-900/80 to-transparent opacity-90 transition-opacity duration-500 sm:group-hover:opacity-0"></div>
     </div>
 
-    <div className="relative ml-auto h-full w-full p-6 sm:p-8 flex flex-col justify-end z-10 transition-[width,padding,background-color] duration-500 sm:group-hover:w-1/2 sm:group-hover:justify-center sm:group-hover:bg-gray-950/95 sm:group-hover:p-4 lg:group-hover:p-6">
-      {(project.link || project.gitLink || project.fullPageImage) && (
-        <div className="absolute top-6 right-6 flex gap-3 opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-y-4 group-hover:translate-y-0">
-          {project.link && (
-            <a
-              href={project.link}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="p-3 bg-white/20 backdrop-blur-md rounded-full text-white hover:bg-white hover:text-gray-900 transition-all duration-300"
-              title="Live Demo"
-            >
-              <ExternalLink className="w-5 h-5" />
-            </a>
-          )}
-          {project.gitLink && (
-            <a
-              href={project.gitLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="p-3 bg-white/20 backdrop-blur-md rounded-full text-white hover:bg-white hover:text-gray-900 transition-all duration-300"
-              title="Source Code"
-            >
-              <Github className="w-5 h-5" />
-            </a>
-          )}
-          {project.fullPageImage && (
-            <a
-              href={project.fullPageImage}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="p-3 bg-white/20 backdrop-blur-md rounded-full text-white hover:bg-white hover:text-gray-900 transition-all duration-300"
-              title="Full-page screenshot"
-              aria-label={`View full-page screenshot of ${project.title}`}
-            >
-              <ImageIcon className="w-5 h-5" />
-            </a>
-          )}
-        </div>
-      )}
-
-      <div className="transform transition-all duration-500 translate-y-2 group-hover:translate-y-0">
-        <div className="flex items-center gap-2 mb-2 flex-wrap">
-          {project.tech.map((skill, i) => (
-            <span
-              key={`${project.title}-${skill}-${i}`}
-              className="px-3 py-1 bg-white/10 backdrop-blur-md text-white/90 rounded-full text-xs font-bold border border-white/20 uppercase tracking-wider sm:group-hover:px-2 sm:group-hover:py-0.5 sm:group-hover:text-[0.65rem]"
-            >
-              {skill}
-            </span>
-          ))}
-        </div>
-
-        {project.type && (
-          <span className="inline-block px-3 py-1 mb-2 bg-white/15 backdrop-blur-md text-white rounded-full text-xs font-bold border border-white/20 w-fit">
-            {project.type}
-          </span>
+    {(project.link || project.gitLink || project.fullPageImage) && (
+      <div className="absolute top-6 left-6 z-20 flex gap-3 opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-y-4 group-hover:translate-y-0">
+        {project.link && (
+          <a
+            href={project.link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="p-3 bg-white/20 backdrop-blur-md rounded-full text-white hover:bg-white hover:text-gray-900 transition-all duration-300"
+            title="Live Demo"
+          >
+            <ExternalLink className="w-5 h-5" />
+          </a>
         )}
+        {project.gitLink && (
+          <a
+            href={project.gitLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="p-3 bg-white/20 backdrop-blur-md rounded-full text-white hover:bg-white hover:text-gray-900 transition-all duration-300"
+            title="Source Code"
+          >
+            <Github className="w-5 h-5" />
+          </a>
+        )}
+        {project.fullPageImage && (
+          <a
+            href={project.fullPageImage}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="p-3 bg-white/20 backdrop-blur-md rounded-full text-white hover:bg-white hover:text-gray-900 transition-all duration-300"
+            title="Full-page screenshot"
+            aria-label={`View full-page screenshot of ${project.title}`}
+          >
+            <ImageIcon className="w-5 h-5" />
+          </a>
+        )}
+      </div>
+    )}
 
-        <h3 className="text-3xl font-black text-white mb-3 sm:group-hover:text-2xl">{project.title}</h3>
+    <div className="relative ml-auto h-full w-full p-6 sm:p-8 flex flex-col justify-end z-10 transition-[width,padding,background-color] duration-500 sm:group-hover:w-1/2 sm:group-hover:justify-center sm:group-hover:bg-gray-950/95 sm:group-hover:p-4 lg:group-hover:p-6">
+      <div className="flex flex-col transform transition-all duration-500 translate-y-2 group-hover:translate-y-0 sm:group-hover:h-full">
+        <div className="sm:group-hover:min-h-0 sm:group-hover:flex-1 sm:group-hover:overflow-hidden">
+          <BorderGlow
+            className="mb-2 w-full max-w-full p-2"
+            glowColor="217 91 60"
+            backgroundColor="transparent"
+            borderRadius={18}
+            glowRadius={16}
+            glowIntensity={0.65}
+            colors={["#60a5fa", "#818cf8", "#38bdf8"]}
+          >
+            <div className="flex items-center gap-2 flex-wrap sm:group-hover:max-h-52 sm:group-hover:gap-1 sm:group-hover:overflow-hidden">
+              {project.tech.map((skill, i) => (
+                <span
+                  key={`${project.title}-${skill}-${i}`}
+                  style={{ "--skill-delay": `${i * 65}ms` }}
+                  className="project-skill-badge px-3 py-1 bg-white/10 backdrop-blur-md text-white/90 rounded-full text-xs font-bold border border-white/20 uppercase tracking-wider sm:group-hover:px-2 sm:group-hover:py-0.5 sm:group-hover:text-[0.65rem]"
+                >
+                  {skill}
+                </span>
+              ))}
+            </div>
+          </BorderGlow>
 
-        <p className="text-gray-300 font-medium text-sm leading-relaxed mb-6 line-clamp-3 sm:group-hover:mb-4 sm:group-hover:text-xs">{project.description}</p>
+          {project.type && (
+            <span className="inline-block max-w-full truncate px-3 py-1 mb-2 bg-white/15 backdrop-blur-md text-white rounded-full text-xs font-bold border border-white/20 w-fit">
+              {project.type}
+            </span>
+          )}
+
+          <h3 className="text-3xl font-black text-white mb-3 sm:group-hover:line-clamp-2 sm:group-hover:break-words sm:group-hover:text-2xl">{project.title}</h3>
+
+          <p className="text-gray-300 font-medium text-sm leading-relaxed mb-6 line-clamp-3 sm:group-hover:mb-4 sm:group-hover:line-clamp-4 sm:group-hover:text-xs">{project.description}</p>
+        </div>
 
         {project.link && (
           <a
             href={project.link}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 text-white font-bold text-sm uppercase tracking-wider group/btn hover:text-blue-400 transition-colors"
+            className="inline-flex w-fit shrink-0 items-center gap-2 whitespace-nowrap text-white font-bold text-sm uppercase tracking-wider group/btn hover:text-blue-400 transition-colors sm:group-hover:mt-auto sm:group-hover:pt-4"
           >
             <span>Visit Project</span>
             <ArrowRight className="w-4 h-4 group-hover/btn:translate-x-1 transition-transform" />
