@@ -502,6 +502,117 @@ paths:
                 $ref: "#/components/schemas/CareerAgentJobPage"
         "401":
           description: Not signed in.
+  /v1/admin/career-agent/jobs/{job}/preparation-runs:
+    post:
+      operationId: requestCareerAgentPreparation
+      summary: Queue a review-only requirement analysis and AI preparation draft
+      description: Sends only the public job listing and manually verified profile facts and skills to the configured worker. CV files, extracted CV text, evidence notes, and unverified profile data are excluded; common email, phone, street-address, and URL patterns in text fields are redacted. Laravel validates quoted listing evidence and verified profile IDs, then computes requirement coverage. The estimate is review-only and this endpoint never submits an application.
+      security:
+        - adminSession: []
+      parameters:
+        - name: job
+          in: path
+          required: true
+          schema:
+            type: integer
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "202":
+          description: The preparation run was queued or an active run already exists.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [run]
+                properties:
+                  run:
+                    $ref: "#/components/schemas/CareerAgentPreparationRun"
+        "401":
+          description: Not signed in.
+        "409":
+          description: The source is disabled, career-agent processing is paused, or the emergency stop is active.
+        "422":
+          description: The listing or verified profile is not suitable for preparation.
+        "428":
+          description: Administrator MFA is required.
+        "503":
+          description: The preparation worker is not configured.
+  /v1/admin/career-agent/preparation-runs/{preparationRun}:
+    get:
+      operationId: getCareerAgentPreparation
+      summary: Read a review-only AI preparation draft
+      security:
+        - adminSession: []
+      parameters:
+        - name: preparationRun
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Current preparation status and, when completed, the encrypted-at-rest draft.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [run]
+                properties:
+                  run:
+                    $ref: "#/components/schemas/CareerAgentPreparationRun"
+        "401":
+          description: Not signed in.
+        "410":
+          description: The preparation expired.
+        "428":
+          description: Administrator MFA is required.
+  /v1/admin/career-agent/preparation-runs/{preparationRun}/review:
+    post:
+      operationId: reviewCareerAgentPreparation
+      summary: Accept or reject a completed preparation draft
+      description: Acceptance records human review only. It does not create profile facts or submit an application.
+      security:
+        - adminSession: []
+      parameters:
+        - name: preparationRun
+          in: path
+          required: true
+          schema:
+            type: integer
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [review_status]
+              properties:
+                review_status:
+                  type: string
+                  enum: [accepted, rejected]
+      responses:
+        "200":
+          description: The draft review status was recorded.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [run]
+                properties:
+                  run:
+                    $ref: "#/components/schemas/CareerAgentPreparationRun"
+        "401":
+          description: Not signed in.
+        "409":
+          description: The draft is not reviewable or an out-of-date draft cannot be accepted.
+        "410":
+          description: The preparation expired.
+        "422":
+          description: Review status is invalid.
+        "428":
+          description: Administrator MFA is required.
   /v1/admin/career-agent/cvs:
     get:
       operationId: listCareerAgentCvDocuments
@@ -609,7 +720,7 @@ paths:
     post:
       operationId: extractCareerAgentCvText
       summary: Return a temporary text preview from a private CV
-      description: Requires MFA. Text is extracted locally by the API, returned with Cache-Control no-store, and never persisted. No profile facts are inferred; admins must manually verify claims before adding profile skills. PDF extraction covers at most 10 pages. OCR and encrypted PDFs are unsupported.
+      description: Requires MFA. Text is extracted locally by the API, returned with Cache-Control no-store, and never persisted by this preview endpoint. The separate suggestions endpoint can create encrypted, unverified profile suggestions. PDF extraction covers at most 10 pages. OCR and encrypted PDFs are unsupported.
       security:
         - adminSession: []
       parameters:
@@ -630,6 +741,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CareerAgentCvTextExtraction"
+        "401":
+          description: Not signed in.
+        "404":
+          description: CV not found for the current administrator or it has expired.
+        "422":
+          description: The document is unsupported, unreadable, scanned, or exceeds extraction limits.
+        "428":
+          description: Administrator MFA is required.
+        "503":
+          description: The document's private storage disk is not configured.
+  /v1/admin/career-agent/cvs/{cv}/suggestions:
+    post:
+      operationId: createCareerAgentCvProfileSuggestions
+      summary: Create unverified profile suggestions from a private CV
+      description: Requires MFA. PDF/DOCX text is parsed locally using recognized section headings; raw extracted text is neither returned nor persisted nor sent to an external AI service. Only bounded, contact-redacted candidate facts and skill names are stored, with encrypted fact text, CV links, evidence references, and an unverified state for explicit administrator review. PDF extraction covers at most 10 pages.
+      security:
+        - adminSession: []
+      parameters:
+        - name: cv
+          in: path
+          required: true
+          schema:
+            type: integer
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: The number of unverified suggestions created and duplicates skipped.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CareerAgentProfileOnboardingImportResponse"
         "401":
           description: Not signed in.
         "404":
@@ -759,6 +901,84 @@ paths:
           description: Not signed in.
         "422":
           description: Input is invalid or the skill already exists.
+  /v1/admin/career-agent/profile/import-portfolio:
+    post:
+      operationId: importPublicCareerAgentPortfolio
+      summary: Create unverified profile suggestions from public portfolio content
+      description: Requires MFA. The Admin client sends only merged published UserView experience, project, and skill fields. The API creates deduplicated suggestions with public portfolio evidence references; all suggestions remain unverified until explicitly reviewed.
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                experience:
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [slug, fact]
+                    properties:
+                      slug:
+                        type: string
+                        pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+                        maxLength: 160
+                      fact:
+                        type: string
+                        minLength: 1
+                        maxLength: 2000
+                projects:
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [slug, fact]
+                    properties:
+                      slug:
+                        type: string
+                        pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+                        maxLength: 160
+                      fact:
+                        type: string
+                        minLength: 1
+                        maxLength: 2000
+                skills:
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [slug, skill]
+                    properties:
+                      slug:
+                        type: string
+                        pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+                        maxLength: 160
+                      skill:
+                        type: string
+                        minLength: 1
+                        maxLength: 100
+      responses:
+        "200":
+          description: The number of unverified suggestions created and duplicates skipped.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CareerAgentProfileOnboardingImportResponse"
+        "401":
+          description: Not signed in.
+        "422":
+          description: No items were provided or one or more items are invalid.
+        "428":
+          description: Administrator MFA is required.
   /v1/admin/career-agent/profile/skills/{profileSkill}:
     patch:
       operationId: updateCareerAgentProfileSkillVerification
@@ -971,6 +1191,26 @@ components:
           minimum: 0
         truncated:
           type: boolean
+    CareerAgentProfileOnboardingImportResponse:
+      type: object
+      additionalProperties: false
+      required: [facts_added, skills_added, duplicates_skipped]
+      properties:
+        document_id:
+          type: integer
+          description: Present only for CV-based imports.
+        truncated:
+          type: boolean
+          description: Present only for CV-based imports.
+        facts_added:
+          type: integer
+          minimum: 0
+        skills_added:
+          type: integer
+          minimum: 0
+        duplicates_skipped:
+          type: integer
+          minimum: 0
     ReviewInput:
       type: object
       additionalProperties: false
@@ -1171,6 +1411,7 @@ components:
           type: [integer, "null"]
           minimum: 0
           maximum: 100
+          description: Percentage of all verified profile skills found as exact phrases in the listing; not a job-fit score.
         minimum_match_score:
           type: integer
         policy_version:
@@ -1266,3 +1507,153 @@ components:
           type: integer
         total:
           type: integer
+    CareerAgentPreparationRun:
+      type: object
+      required:
+        - id
+        - job_id
+        - status
+        - model
+        - result
+        - error_code
+        - error_message
+        - review_status
+        - reviewed_at
+        - is_stale
+        - expires_at
+        - created_at
+      properties:
+        id:
+          type: integer
+        job_id:
+          type: integer
+        status:
+          type: string
+          enum: [queued, processing, completed, failed]
+        model:
+          type: [string, "null"]
+        result:
+          oneOf:
+            - $ref: "#/components/schemas/CareerAgentPreparationResult"
+            - type: "null"
+        error_code:
+          type: [string, "null"]
+        error_message:
+          type: [string, "null"]
+        review_status:
+          type: [string, "null"]
+          enum: [pending, accepted, rejected, null]
+        reviewed_at:
+          type: [string, "null"]
+          format: date-time
+        is_stale:
+          type: boolean
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    CareerAgentPreparationResult:
+      type: object
+      additionalProperties: false
+      required: [job_summary, requirements, requirement_assessment, fit_points, draft_paragraphs, questions_for_admin]
+      properties:
+        job_summary:
+          type: string
+          maxLength: 1200
+        requirements:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [requirement, priority, evidence_quote, assessment, fact_ids, skill_ids]
+            properties:
+              requirement:
+                type: string
+                maxLength: 500
+              priority:
+                type: string
+                enum: [required, preferred, unspecified]
+              evidence_quote:
+                type: string
+                maxLength: 800
+              assessment:
+                type: string
+                enum: [met, partial, not_proven]
+              fact_ids:
+                type: array
+                items:
+                  type: integer
+              skill_ids:
+                type: array
+                items:
+                  type: integer
+        requirement_assessment:
+          type: object
+          additionalProperties: false
+          required: [score, required_count, preferred_count, unspecified_count, met_count, partial_count, not_proven_count]
+          properties:
+            score:
+              type: [integer, "null"]
+              minimum: 0
+              maximum: 100
+            required_count:
+              type: integer
+            preferred_count:
+              type: integer
+            unspecified_count:
+              type: integer
+            met_count:
+              type: integer
+            partial_count:
+              type: integer
+            not_proven_count:
+              type: integer
+        fit_points:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [analysis, fact_ids, skill_ids]
+            properties:
+              analysis:
+                type: string
+                maxLength: 1000
+              fact_ids:
+                type: array
+                items:
+                  type: integer
+              skill_ids:
+                type: array
+                items:
+                  type: integer
+        draft_paragraphs:
+          type: array
+          minItems: 2
+          maxItems: 6
+          items:
+            type: object
+            additionalProperties: false
+            required: [text, fact_ids, skill_ids]
+            properties:
+              text:
+                type: string
+                maxLength: 1800
+              fact_ids:
+                type: array
+                items:
+                  type: integer
+              skill_ids:
+                type: array
+                items:
+                  type: integer
+        questions_for_admin:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            maxLength: 500

@@ -48,6 +48,14 @@
             "Composer\\Config::disableProcessTimeout",
             "@php artisan serve --host=127.0.0.1 --port=8000"
         ],
+        "queue:work": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php artisan queue:work --sleep=1 --tries=1 --timeout=60 --queue=career-agent,default"
+        ],
+        "schedule:work": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php artisan schedule:work"
+        ],
         "serve": [
             "Composer\\Config::disableProcessTimeout",
             "@php artisan serve --host=127.0.0.1 --port=8000"

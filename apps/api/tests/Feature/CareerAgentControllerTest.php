@@ -25,7 +25,7 @@ class CareerAgentControllerTest extends TestCase
         $this->getJson('/api/v1/admin/career-agent')
             ->assertOk()
             ->assertJsonPath('policy.version', 1)
-            ->assertJsonPath('policy.minimum_match_score', 80)
+            ->assertJsonPath('policy.minimum_match_score', 90)
             ->assertJsonPath('policy.maximum_applications_per_day', 10)
             ->assertJsonPath('policy.automatic_submission_enabled', true)
             ->assertJsonPath('controls.is_paused', false)

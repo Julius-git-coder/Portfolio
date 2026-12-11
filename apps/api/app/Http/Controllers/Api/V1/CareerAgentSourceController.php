@@ -10,8 +10,10 @@ use App\Models\CareerAgentProfileSkill;
 use App\Models\CareerAgentSource;
 use App\Services\CareerAgent\CareerAgentEvaluationPresenter;
 use App\Services\CareerAgent\CareerAgentJobFingerprint;
+use App\Services\CareerAgent\CareerAgentPreparationFingerprint;
+use App\Services\CareerAgent\CareerAgentPreparationRunPresenter;
+use App\Services\CareerAgent\CareerAgentSourceSyncService;
 use App\Services\CareerAgent\GreenhouseConnectorException;
-use App\Services\CareerAgent\GreenhouseJobBoardConnector;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -82,55 +84,20 @@ class CareerAgentSourceController extends Controller
     public function sync(
         Request $request,
         CareerAgentSource $source,
-        GreenhouseJobBoardConnector $connector,
+        CareerAgentSourceSyncService $sourceSync,
     ): JsonResponse {
-        if (! $source->is_enabled) {
-            return response()->json(['message' => 'This job source is disabled.'], 409);
-        }
-
         try {
-            $result = $connector->sync($source);
+            $result = $sourceSync->sync($source, $request->user()->id);
         } catch (GreenhouseConnectorException $exception) {
             if ($exception->reason === 'source_disabled') {
                 return response()->json(['message' => 'This job source was disabled before synchronization completed.'], 409);
             }
-
-            $source->update([
-                'health_status' => 'error',
-                'last_sync_error' => $exception->reason,
-            ]);
-
-            CareerAgentAuditEvent::query()->create([
-                'event_type' => 'job_source_sync_failed',
-                'actor_user_id' => $request->user()->id,
-                'new_state' => [
-                    'source_id' => $source->id,
-                    'provider' => $source->provider,
-                    'reason' => $exception->reason,
-                ],
-            ]);
 
             return response()->json([
                 'message' => 'The Greenhouse board could not be synchronized. Check the board token and try again later.',
                 'reason' => $exception->reason,
             ], 502);
         }
-
-        $source->update([
-            'health_status' => 'healthy',
-            'last_synced_at' => now(),
-            'last_sync_error' => null,
-        ]);
-
-        CareerAgentAuditEvent::query()->create([
-            'event_type' => 'job_source_synced',
-            'actor_user_id' => $request->user()->id,
-            'new_state' => [
-                'source_id' => $source->id,
-                'provider' => $source->provider,
-                ...$result,
-            ],
-        ]);
 
         return response()->json([
             'source' => $this->sourceData($source->refresh()->loadCount('jobs')),
@@ -142,13 +109,15 @@ class CareerAgentSourceController extends Controller
         Request $request,
         CareerAgentEvaluationPresenter $presenter,
         CareerAgentJobFingerprint $fingerprint,
+        CareerAgentPreparationFingerprint $profileFingerprint,
+        CareerAgentPreparationRunPresenter $preparationPresenter,
     ): JsonResponse {
         $validated = $request->validate([
             'source_id' => ['sometimes', 'integer', Rule::exists('career_agent_sources', 'id')],
         ]);
 
         $query = CareerAgentJob::query()
-            ->with(['source:id,company_name,provider', 'latestEvaluation'])
+            ->with(['source:id,company_name,provider', 'latestEvaluation', 'latestPreparation'])
             ->latest('synced_at');
 
         if (isset($validated['source_id'])) {
@@ -165,12 +134,15 @@ class CareerAgentSourceController extends Controller
             ->values()
             ->pluck('skill')
             ->all();
+        $currentPreparationProfileFingerprint = $profileFingerprint->currentProfile();
 
         $jobs = $paginator->through(function (CareerAgentJob $job) use (
             $presenter,
             $fingerprint,
+            $preparationPresenter,
             $activePolicy,
             $currentProfileSkills,
+            $currentPreparationProfileFingerprint,
         ): array {
             $evaluation = $job->latestEvaluation;
             $evaluationData = $evaluation === null ? null : $presenter->present($evaluation);
@@ -193,6 +165,14 @@ class CareerAgentSourceController extends Controller
                 'external_updated_at' => $job->external_updated_at,
                 'synced_at' => $job->synced_at,
                 'evaluation' => $evaluationData,
+                'latest_preparation' => $job->latestPreparation === null
+                    || $job->latestPreparation->expires_at->isPast()
+                    ? null
+                    : $preparationPresenter->present(
+                        $job->latestPreparation,
+                        $currentPreparationProfileFingerprint,
+                        $job,
+                    ),
             ];
         });
 

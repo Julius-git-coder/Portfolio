@@ -8,6 +8,7 @@ use App\Models\CareerAgentCvDocument;
 use App\Services\CareerAgent\CareerAgentCvStorage;
 use App\Services\CareerAgent\CareerAgentCvTextExtractionException;
 use App\Services\CareerAgent\CareerAgentCvTextExtractor;
+use App\Services\CareerAgent\CareerAgentProfileOnboardingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -193,6 +194,46 @@ class CareerAgentCvController extends Controller
         return response()->json([
             'document_id' => $document->id,
             ...$extraction,
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function createProfileSuggestions(
+        Request $request,
+        int $cv,
+        CareerAgentCvTextExtractor $textExtractor,
+        CareerAgentProfileOnboardingService $onboarding,
+    ): JsonResponse {
+        $diskName = $this->privateDiskName();
+        $document = CareerAgentCvDocument::query()
+            ->where('user_id', $request->user()->id)
+            ->whereKey($cv)
+            ->where('expires_at', '>', now())
+            ->firstOrFail();
+        if ($document->storage_disk !== $diskName) {
+            abort(503, 'This CV is stored on a disk that is not configured for this environment.');
+        }
+
+        $encryptedContents = Storage::disk($document->storage_disk)->get($document->storage_path);
+        if (! is_string($encryptedContents)) {
+            throw new RuntimeException('The stored CV could not be read.');
+        }
+
+        try {
+            $extraction = $textExtractor->extract(
+                $document->mime_type,
+                Crypt::decryptString($encryptedContents),
+            );
+        } catch (CareerAgentCvTextExtractionException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422)
+                ->header('Cache-Control', 'no-store, private');
+        }
+
+        $result = $onboarding->importCv($document, $extraction['text'], $request->user()->id);
+
+        return response()->json([
+            'document_id' => $document->id,
+            'truncated' => $extraction['truncated'],
+            ...$result,
         ])->header('Cache-Control', 'no-store, private');
     }
 

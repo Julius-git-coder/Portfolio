@@ -14,6 +14,9 @@ export default defineConfig({
     fs: {
       allow: [appRoot],
     },
+    proxy: {
+      "/api/v1": "http://127.0.0.1:8000",
+    },
   },
   build: {
     outDir: "dist",

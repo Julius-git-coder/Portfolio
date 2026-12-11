@@ -331,7 +331,7 @@ export default function AdminOverview({
                 <div className="grid grid-cols-2 gap-3">
                   <div className="rounded-xl bg-slate-50 p-3">
                     <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Match threshold
+                      Future submission threshold
                     </p>
                     <p className="mt-1 text-xl font-bold text-slate-900">
                       {careerAgent.policy.minimum_match_score}<span className="text-sm text-slate-500">/100</span>

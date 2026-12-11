@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AdminMfaController;
 use App\Http\Controllers\Api\V1\CareerAgentController;
 use App\Http\Controllers\Api\V1\CareerAgentCvController;
 use App\Http\Controllers\Api\V1\CareerAgentMatchController;
+use App\Http\Controllers\Api\V1\CareerAgentPreparationController;
 use App\Http\Controllers\Api\V1\CareerAgentProfileController;
 use App\Http\Controllers\Api\V1\CareerAgentProfileFactController;
 use App\Http\Controllers\Api\V1\CareerAgentSourceController;
@@ -55,8 +56,13 @@ Route::middleware('web')->group(function (): void {
             Route::patch('/career-agent/sources/{source}', [CareerAgentSourceController::class, 'update']);
             Route::post('/career-agent/sources/{source}/sync', [CareerAgentSourceController::class, 'sync']);
             Route::get('/career-agent/jobs', [CareerAgentSourceController::class, 'jobs']);
+            Route::post('/career-agent/jobs/{job}/preparation-runs', [CareerAgentPreparationController::class, 'store'])
+                ->middleware('throttle:5,1');
+            Route::get('/career-agent/preparation-runs/{preparationRun}', [CareerAgentPreparationController::class, 'show']);
+            Route::post('/career-agent/preparation-runs/{preparationRun}/review', [CareerAgentPreparationController::class, 'review']);
             Route::get('/career-agent/profile/skills', [CareerAgentProfileController::class, 'index']);
             Route::post('/career-agent/profile/skills', [CareerAgentProfileController::class, 'store']);
+            Route::post('/career-agent/profile/import-portfolio', [CareerAgentProfileController::class, 'importPortfolio']);
             Route::patch('/career-agent/profile/skills/{profileSkill}', [CareerAgentProfileController::class, 'update']);
             Route::delete('/career-agent/profile/skills/{profileSkill}', [CareerAgentProfileController::class, 'destroy']);
             Route::get('/career-agent/profile/facts', [CareerAgentProfileFactController::class, 'index']);
@@ -68,6 +74,8 @@ Route::middleware('web')->group(function (): void {
             Route::post('/career-agent/cvs', [CareerAgentCvController::class, 'store'])->middleware('throttle:10,1');
             Route::get('/career-agent/cvs/{cv}/download', [CareerAgentCvController::class, 'download']);
             Route::post('/career-agent/cvs/{cv}/extract', [CareerAgentCvController::class, 'extract'])->middleware('throttle:5,1');
+            Route::post('/career-agent/cvs/{cv}/suggestions', [CareerAgentCvController::class, 'createProfileSuggestions'])
+                ->middleware('throttle:5,1');
             Route::delete('/career-agent/cvs/{cv}', [CareerAgentCvController::class, 'destroy']);
         });
     });

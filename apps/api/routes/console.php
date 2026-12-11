@@ -11,3 +11,11 @@ Artisan::command('inspire', function () {
 Schedule::command('career-agent:purge-expired-cvs')
     ->dailyAt('02:00')
     ->withoutOverlapping();
+
+Schedule::command('career-agent:purge-expired-preparations')
+    ->dailyAt('02:00')
+    ->withoutOverlapping();
+
+Schedule::command('career-agent:sync-sources')
+    ->dailyAt('06:00')
+    ->withoutOverlapping();

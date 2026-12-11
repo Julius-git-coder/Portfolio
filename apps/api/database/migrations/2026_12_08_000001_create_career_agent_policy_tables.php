@@ -12,7 +12,7 @@ return new class extends Migration
         Schema::create('career_agent_policies', function (Blueprint $table): void {
             $table->id();
             $table->unsignedInteger('version')->unique();
-            $table->unsignedTinyInteger('minimum_match_score')->default(80);
+            $table->unsignedTinyInteger('minimum_match_score')->default(90);
             $table->string('minimum_employer_verification', 48)
                 ->default('verified_or_sufficiently_evidenced');
             $table->unsignedSmallInteger('maximum_applications_per_day')->default(10);
@@ -52,7 +52,7 @@ return new class extends Migration
 
         DB::table('career_agent_policies')->insert([
             'version' => 1,
-            'minimum_match_score' => 80,
+            'minimum_match_score' => 90,
             'minimum_employer_verification' => 'verified_or_sufficiently_evidenced',
             'maximum_applications_per_day' => 10,
             'duplicate_prevention_enabled' => true,

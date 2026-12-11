@@ -6,7 +6,7 @@
   "packageManager": "npm@10.9.8",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
-    "dev:all": "concurrently -k -n userview,admin,api \"npm run dev\" \"npm --prefix ../admin run dev\" \"composer --working-dir=../api run serve\"",
+    "dev:all": "concurrently -k -n userview,admin,api,queue,schedule,agent \"npm run dev\" \"npm --prefix ../admin run dev\" \"composer --working-dir=../api run serve\" \"composer --working-dir=../api run queue:work\" \"composer --working-dir=../api run schedule:work\" \"npm --prefix ../api/agent run dev\"",
     "build": "vite build",
     "build:deploy": "npm --prefix ../admin run build && npm run build && node scripts/merge-deploy.js",
     "lint": "eslint src tests",

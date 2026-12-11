@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { adminApi } from "./api.js";
 import { prepareImageForUpload } from "./imageUpload.js";
 import { Plus, X } from "lucide-react";
-import { useToast } from "./ToastProvider.jsx";
+import { useConfirm, useToast } from "./ToastProvider.jsx";
 
 const sections = [
   ["projects", "Projects"],
@@ -111,6 +111,7 @@ export default function PortfolioContentManager() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const formDialogRef = useRef(null);
   const toastContainerRef = useRef(null);
+  const confirm = useConfirm();
   const { notify, registerToastContainer } = useToast();
 
   useEffect(() => {
@@ -267,7 +268,13 @@ export default function PortfolioContentManager() {
   };
 
   const deleteItem = async (item) => {
-    if (!window.confirm(`Remove "${item.slug}" from ${sectionLabel(section)}?`)) return;
+    if (!await confirm({
+      title: "Remove this portfolio item?",
+      description: `"${item.slug}" will be removed from ${sectionLabel(section)}.`,
+      confirmLabel: "Remove item",
+      variant: "danger",
+    })) return;
+
     try {
       await adminApi(`/admin/portfolio-content/${item.id}`, { method: "DELETE" });
       setItems((current) => current.filter((entry) => entry.id !== item.id));

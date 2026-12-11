@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Star, Send, Sparkles, Quote, Share2, X, Check, ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { AlertCircle, Star, Send, Sparkles, Quote, Share2, X, Check, ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { FaWhatsapp, FaXTwitter, FaLinkedin, FaFacebook, FaEnvelope } from "react-icons/fa6";
 import { Link } from "react-router-dom";
 import { getReviews, submitReview } from "../api/reviews.js";
@@ -313,10 +313,21 @@ const Reviews = () => {
   });
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState(null);
+  const [submissionError, setSubmissionError] = useState("");
 
   const scrollRef = useRef(null);
+  const submissionErrorDialogRef = useRef(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+
+  useEffect(() => {
+    const dialog = submissionErrorDialogRef.current;
+    if (submissionError && dialog && !dialog.open) dialog.showModal();
+
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, [submissionError]);
 
   const scrollToReview = (index) => {
     if (scrollRef.current) {
@@ -403,6 +414,7 @@ const Reviews = () => {
     if (!formData.name.trim() || !formData.text.trim() || formData.rating === 0) {
       return;
     }
+    setSubmissionError("");
 
     try {
       const newReview = {
@@ -424,7 +436,7 @@ const Reviews = () => {
       }, 2000);
     } catch (err) {
       console.error("Failed to submit review:", err);
-      alert("Failed to submit review. Please try again.");
+      setSubmissionError("Your review could not be submitted. Please check your connection and try again.");
     }
   };
 
@@ -707,6 +719,48 @@ const Reviews = () => {
 
         {/* Share Link Modal */}
         {showShareLink && <CopyLinkModal onClose={() => setShowShareLink(false)} />}
+
+        <dialog
+          ref={submissionErrorDialogRef}
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="review-submit-error-title"
+          aria-describedby="review-submit-error-description"
+          onCancel={(event) => {
+            event.preventDefault();
+            setSubmissionError("");
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setSubmissionError("");
+          }}
+          className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md rounded-3xl border-0 bg-transparent p-0 shadow-2xl backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm"
+        >
+          {submissionError && (
+            <motion.div
+              initial={{ opacity: 0, y: 12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              className="rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-2xl sm:p-8"
+            >
+              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 text-red-600">
+                <AlertCircle aria-hidden="true" className="h-7 w-7" />
+              </span>
+              <h2 id="review-submit-error-title" className="mt-5 text-xl font-bold text-slate-900">
+                Review not submitted
+              </h2>
+              <p id="review-submit-error-description" className="mt-3 text-sm leading-6 text-slate-600">
+                {submissionError}
+              </p>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setSubmissionError("")}
+                className="mt-7 min-h-11 rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+              >
+                Got it
+              </button>
+            </motion.div>
+          )}
+        </dialog>
       </div>
     </section>
   );

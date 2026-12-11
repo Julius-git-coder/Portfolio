@@ -46,4 +46,14 @@ class CareerAgentJob extends Model
     {
         return $this->hasOne(CareerAgentJobEvaluation::class, 'job_id')->latestOfMany();
     }
+
+    public function preparationRuns(): HasMany
+    {
+        return $this->hasMany(CareerAgentPreparationRun::class, 'job_id');
+    }
+
+    public function latestPreparation(): HasOne
+    {
+        return $this->hasOne(CareerAgentPreparationRun::class, 'job_id')->latestOfMany();
+    }
 }

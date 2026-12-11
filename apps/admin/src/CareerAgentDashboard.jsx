@@ -11,7 +11,7 @@ import {
 import { adminApi } from "./api.js";
 import CareerAgentSources from "./CareerAgentSources.jsx";
 import CareerAgentDocuments from "./CareerAgentDocuments.jsx";
-import { useToast } from "./ToastProvider.jsx";
+import { useConfirm, useToast } from "./ToastProvider.jsx";
 
 const editablePolicyFields = [
   "minimum_match_score",
@@ -53,6 +53,7 @@ export default function CareerAgentDashboard() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isUpdatingControls, setIsUpdatingControls] = useState(false);
+  const confirm = useConfirm();
   const { notify } = useToast();
 
   useEffect(() => {
@@ -108,12 +109,17 @@ export default function CareerAgentDashboard() {
   };
 
   const updateControls = async (nextControls, confirmEmergencyStop = false) => {
-    if (confirmEmergencyStop && !window.confirm(
-      nextControls.emergency_stop
-        ? "Emergency stop will block all automated application submissions. Activate it?"
-        : "Clear the emergency stop and allow policy-qualified submissions again?",
-    )) {
-      return;
+    if (confirmEmergencyStop) {
+      const activating = nextControls.emergency_stop;
+      const accepted = await confirm({
+        title: activating ? "Activate emergency stop?" : "Clear emergency stop?",
+        description: activating
+          ? "This will block all automated application submissions until the emergency stop is cleared."
+          : "Policy-qualified submissions will be allowed again. Verify your policy and integrations before continuing.",
+        confirmLabel: activating ? "Activate stop" : "Clear stop",
+        variant: activating ? "danger" : "warning",
+      });
+      if (!accepted) return;
     }
 
     setIsUpdatingControls(true);
@@ -140,8 +146,9 @@ export default function CareerAgentDashboard() {
         <section>
           <h1 className="text-3xl font-extrabold tracking-tight">Autonomous application controls</h1>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-600">
-            Policy-qualified applications will not require individual approval. Unsupported,
-            sensitive, or uncertain cases must be routed to an exception instead.
+            When an authorized submission adapter is connected, policy-qualified applications
+            will not require individual approval. Unsupported, sensitive, or uncertain cases
+            must be routed to an exception instead.
           </p>
         </section>
 
@@ -178,9 +185,12 @@ export default function CareerAgentDashboard() {
                   ))}
                 </ul>
                 <p className="mt-4 rounded-lg bg-gray-50 p-3 text-xs leading-5 text-gray-600">
-                  Greenhouse discovery is available below. Application submission and background
-                  processing remain unavailable. CV documents below support an on-demand text
-                  preview only; profile facts are never inferred automatically.
+                  Configured Greenhouse boards sync daily and refresh profile-keyword coverage
+                  when the Laravel scheduler is running. Evidence-backed requirement estimates
+                  are generated per listing on request. Application submission is not connected.
+                  CV documents support local text preview and section-based suggestion
+                  extraction; imported profile entries still require manual review and
+                  verification.
                 </p>
               </div>
 
@@ -257,7 +267,7 @@ export default function CareerAgentDashboard() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="space-y-2">
-                  <span className="block text-sm font-semibold">Minimum match score (0–100)</span>
+                  <span className="block text-sm font-semibold">Future submission threshold (0–100)</span>
                   <input
                     type="number"
                     min="0"
@@ -267,6 +277,9 @@ export default function CareerAgentDashboard() {
                     onChange={(event) => updatePolicyField("minimum_match_score", Number(event.target.value))}
                     className="w-full rounded-lg border border-gray-300 px-3 py-2.5 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
                   />
+                  <span className="block text-xs leading-5 text-gray-500">
+                    Informational only: review-only requirement estimates never submit applications.
+                  </span>
                 </label>
                 <label className="space-y-2">
                   <span className="block text-sm font-semibold">Maximum external attempts per day</span>
@@ -331,9 +344,9 @@ export default function CareerAgentDashboard() {
             <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
               <p>
-                Policy-qualified applications are designed to proceed automatically once an
-                official source and permitted submission adapter are connected. This page
-                currently saves policy and safety controls only.
+                The application threshold is reserved for a future authorized submission
+                adapter. Requirement estimates and generated text are review-only and cannot
+                trigger an application.
               </p>
             </div>
           </>

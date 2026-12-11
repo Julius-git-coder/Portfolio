@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\CareerAgentAuditEvent;
 use App\Models\CareerAgentProfileSkill;
+use App\Services\CareerAgent\CareerAgentProfileOnboardingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -78,6 +79,38 @@ class CareerAgentProfileController extends Controller
 
         return response()->json(['skill' => $this->skillData($skill)], 201)
             ->header('Cache-Control', 'no-store, private');
+    }
+
+    public function importPortfolio(Request $request, CareerAgentProfileOnboardingService $onboarding): JsonResponse
+    {
+        $validated = $request->validate([
+            'experience' => ['sometimes', 'array', 'max:100'],
+            'experience.*.slug' => ['required', 'string', 'max:160', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/'],
+            'experience.*.fact' => ['required', 'string', 'max:2000'],
+            'projects' => ['sometimes', 'array', 'max:100'],
+            'projects.*.slug' => ['required', 'string', 'max:160', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/'],
+            'projects.*.fact' => ['required', 'string', 'max:2000'],
+            'skills' => ['sometimes', 'array', 'max:100'],
+            'skills.*.slug' => ['required', 'string', 'max:160', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/'],
+            'skills.*.skill' => ['required', 'string', 'max:100'],
+        ]);
+        $experience = $validated['experience'] ?? [];
+        $projects = $validated['projects'] ?? [];
+        $skills = $validated['skills'] ?? [];
+        if ($experience === [] && $projects === [] && $skills === []) {
+            return response()->json([
+                'message' => 'No public portfolio items were provided for import.',
+            ], 422)->header('Cache-Control', 'no-store, private');
+        }
+
+        $result = $onboarding->importPortfolio(
+            $request->user()->id,
+            $experience,
+            $projects,
+            $skills,
+        );
+
+        return response()->json($result)->header('Cache-Control', 'no-store, private');
     }
 
     public function update(Request $request, CareerAgentProfileSkill $profileSkill): JsonResponse

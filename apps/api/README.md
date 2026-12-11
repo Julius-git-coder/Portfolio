@@ -41,8 +41,10 @@ reset emails can be delivered. The default local mail transport logs messages.
 - `GET /api/v1/admin/career-agent` reads the active policy, controls, and
   execution readiness.
 - `/api/v1/admin/career-agent/cvs` supports private CV upload, listing,
-  download, deletion, and on-demand text preview for the authenticated
-  MFA-verified administrator.
+  download, deletion, on-demand text preview, and local unverified profile
+  suggestions for the authenticated MFA-verified administrator.
+- `POST /api/v1/admin/career-agent/profile/import-portfolio` imports published
+  UserView experience, projects, and skills as unverified profile suggestions.
 - `POST /api/v1/admin/portfolio-content/images` uploads portfolio images,
   including project images and skill icons, for an authenticated
   MFA-verified administrator. The public
@@ -50,6 +52,10 @@ reset emails can be delivered. The default local mail transport logs messages.
 - `POST /api/v1/admin/career-agent/cvs/{id}/extract` returns an unpersisted,
   bounded text preview; it does not create profile facts or use an external
   parsing service.
+- `POST /api/v1/admin/career-agent/cvs/{id}/suggestions` applies bounded local
+  section-heading rules to a private CV and stores only contact-redacted,
+  evidence-linked suggestions. Raw extracted text is not returned, persisted,
+  or sent to Groq.
 - `PUT /api/v1/admin/career-agent/policy` creates a versioned policy.
 - `PATCH /api/v1/admin/career-agent/controls` updates pause and emergency-stop
   controls. Career-agent data routes also require MFA verification.
@@ -71,11 +77,18 @@ and DOCX extraction is bounded by archive and text-size limits. Scanned PDFs,
 encrypted PDFs, and OCR are not supported. Extracted text is returned with
 `Cache-Control: no-store`, is not persisted, and is never sent to an external
 AI or parsing service. DOCX extraction briefly writes a mode-0600 temporary
-file and removes it after parsing. The preview does not create profile facts;
-admins must enter skills manually and verify each against its source before
-matching can use it. An admin may explicitly add a selected skill from the
-preview as unverified; only the skill and CV document ID are saved, never the
-extracted text. CVs are never submitted to employers.
+file and removes it after parsing. The preview endpoint does not create profile
+facts. A separate local onboarding action recognizes common experience,
+education, certification, project, achievement, and skills headings. It stores
+only bounded candidate facts and skill names with CV document/line references;
+fact text is encrypted at rest, and all suggestions remain unverified until the
+administrator checks and verifies them. Repeated imports skip duplicate
+suggestions. CV-linked facts are deleted with their CV. Public portfolio
+onboarding merges the UserView's fallback content with published managed
+content, and imports only experience, projects, and skills as unverified
+suggestions with section/slug references. Neither path uses Groq or stores raw
+extracted CV text. Scanned PDFs, encrypted PDFs, OCR, and semantic/model-based
+CV extraction are not supported. CVs are never submitted to employers.
 
 Local development uses the non-public Laravel local disk; production storage
 is disabled until a private object-storage disk is explicitly configured with
@@ -110,13 +123,13 @@ public portfolio.
 
 ## Autonomous career agent (planned)
 
-> **Planning only:** the career-agent functionality below has not been
-> implemented as an operational job-application service. The API supports
-> policy settings and pause/stop controls, manual Greenhouse public-listing
-> discovery, and a non-submitting match dry run. No application adapters or
-> background agent are connected.
+> **Application submission remains planning-only.** The API and Admin support
+> policy controls, manual and scheduled Greenhouse discovery, automatic match
+> score refresh, and a
+> review-only AI preparation worker. No application adapter or submission
+> pathway is connected.
 
-### Current implementation status: discovery and match dry run
+### Current implementation status: discovery, dry run, and AI preparation
 
 The admin Career Agent page can register Greenhouse board tokens and manually
 sync public listings through the documented, unauthenticated Job Board API at
@@ -137,6 +150,9 @@ Admin-only endpoints:
 - `PATCH /api/v1/admin/career-agent/sources/{source}`
 - `POST /api/v1/admin/career-agent/sources/{source}/sync`
 - `GET /api/v1/admin/career-agent/jobs`
+- `POST /api/v1/admin/career-agent/jobs/{job}/preparation-runs`
+- `GET /api/v1/admin/career-agent/preparation-runs/{run}`
+- `POST /api/v1/admin/career-agent/preparation-runs/{run}/review`
 - `GET /api/v1/admin/career-agent/profile/skills`
 - `POST /api/v1/admin/career-agent/profile/skills`
 - `PATCH /api/v1/admin/career-agent/profile/skills/{profileSkill}`
@@ -144,41 +160,87 @@ Admin-only endpoints:
 - `POST /api/v1/admin/career-agent/jobs/{job}/evaluate`
 
 Add a source with `company_name`, `board_token`, and optional
-`permission_notes`. Syncs only discover and store public listing data. The
+`permission_notes`. Enabled sources are synchronized daily at 06:00 by
+`career-agent:sync-sources`; the Laravel scheduler must be running. The command
+respects pause/emergency-stop controls and refreshes profile-keyword coverage
+when the job, verified skills, or policy threshold changes. Manual sync remains
+available.
+Company-name-only board discovery is not implemented; each official Greenhouse
+board token must currently be registered explicitly. Syncs only discover and
+store public listing data. The
 returned Greenhouse application links are for viewing on the provider's site;
 this integration does not submit applications and does not infer submission
-permission from public listing access. Automatic discovery scheduling,
-employer verification, CV/profile document storage, generated application
-materials, and application adapters remain unimplemented. Source and listing
-records are retained until their source is explicitly removed from the
-database; no source-deletion interface is provided yet.
+permission from public listing access. Employer verification and application
+adapters remain unimplemented. Source
+and listing records are retained until their source is explicitly removed
+from the database; no source-deletion interface is provided yet.
 
-The admin page also supports a bounded matching dry run. Skills are entered
-manually with an evidence reference and do not affect results until explicitly
-verified. The evaluator checks case-insensitive, whole-phrase occurrences in
-the job title, description, department, and office fields; each verified skill
-has equal weight. Its score and matched-field evidence are stored with profile
-and policy snapshots. Changes to the listing, verified skills, or match
-threshold mark the stored evaluation stale. This is a keyword triage signal,
-not an eligibility decision. The matcher uses only manually verified profile
-skills; CV text is not converted into facts. Cover letters/answers, application
-preparation, and submission remain unavailable.
+The scheduled and manual keyword check counts exact verified-skill phrases in
+the job listing and reports the share of all verified profile skills mentioned.
+This is **profile keyword coverage, not a job-fit score**: unrelated profile
+skills are not job requirements. Its coverage and matched-field evidence are
+stored with profile and policy snapshots. Changes to the listing, verified
+skills, or policy threshold mark the stored coverage stale.
+
+For a job-specific, review-only estimate, an administrator can request AI
+preparation for that listing. The worker extracts explicit requirements and
+quotes their source text; each requirement is assessed against cited, manually
+verified profile facts/skills. Laravel validates that job quotes occur in the
+listing and that cited IDs belong to the verified profile, then calculates a
+weighted coverage score (required requirements weigh 2, others 1; partial
+support earns half credit). Requirements without evidence are “not proven,”
+not treated as proof the candidate lacks a qualification. This model-assisted
+estimate can omit or misinterpret requirements, is not a probability or
+eligibility decision, and is never an application authorization. It is
+generated only when requested for a listing; scheduled sync does not make
+model calls or prepare drafts for every job.
+
+Profile onboarding creates unverified suggestions; only manually verified
+facts and skills are sent to the worker. Local CV parsing creates unverified
+suggestions only. Automatic CV selection, form filling, and application
+submission remain unavailable.
 Evaluation snapshots retain the verified skill terms used for each run even
 after a skill is removed from the current profile; retention/deletion controls
 for evaluation history are not implemented yet.
 
+The Career Agent can also request a model-assisted preparation for a public
+listing. Laravel queues the request and remains authoritative for run state,
+profile verification, pause/emergency-stop controls, review status, and audit
+events. The separate LangGraph worker receives only the public job listing and
+manually verified profile facts/skills (up to 200 verified skills per run). It
+never receives CV files, extracted
+CV text, evidence notes, unverified facts, or provider credentials. Common
+email, phone, street-address, and URL patterns in text fields are redacted
+before dispatch; profile facts and skills should not contain contact or other
+sensitive information. Results are evidence-referenced drafts, encrypted at
+rest, and shown only in the MFA-protected Admin. An administrator must review
+each draft; accepting it does not create profile facts or submit an
+application. Drafts are purged after
+`CAREER_AGENT_PREPARATION_RETENTION_DAYS` (30 days by default). Model requests
+use Groq inference; this does not fine-tune or train a model.
+
+Local setup: copy `apps/api/agent/.env.example` to `apps/api/agent/.env` and
+configure `CAREER_AGENT_GROQ_API_KEY` there. Set the same randomly generated
+`CAREER_AGENT_WORKER_TOKEN` in `apps/api/.env` and `apps/api/agent/.env`, and
+set `CAREER_AGENT_WORKER_URL=http://127.0.0.1:8100/prepare` in the API
+environment. Run `php artisan queue:work --queue=career-agent,default` from
+`apps/api`; `npm run dev:all` starts the API queue worker, scheduler, and AI
+worker along with both frontends. Do not copy the Career Agent key into
+`apps/userview` or send secrets through the browser.
+The worker's `/health` endpoint remains `503` until its Groq key and matching
+worker token are configured; restart the worker after changing its environment.
+
 ### Architecture
 
-- `apps/admin` will provide the secure career-agent dashboard.
+- `apps/admin` provides the secure career-agent dashboard and draft review.
 - Laravel in `apps/api` remains the control plane and source of truth for
   application policy, candidate data, jobs, applications, and audit history.
   PostgreSQL stores domain state; Laravel Scheduler dispatches work to Laravel
   Queues backed by Redis.
-- A separately run TypeScript/LangGraph worker will live under the API app
-  boundary (proposed location: `apps/api/agent`). This keeps the repository at
-  three top-level apps while isolating AI orchestration from the PHP API.
-  LangGraph manages resumable agent runs; it does not own policy decisions or
-  application state transitions.
+- The separately run TypeScript/LangGraph worker lives at `apps/api/agent`.
+  It performs bounded inference and returns structured, evidence-referenced
+  drafts. It does not own policy decisions, profile verification, run history,
+  or application state transitions.
 - `apps/userview` remains the public portfolio and does not receive agent or
   provider credentials.
 - n8n is optional for bounded notifications or external workflow glue. Laravel
@@ -195,7 +257,7 @@ Ordinary applications that pass every configured check are submitted
 automatically; there is no per-application approval step. Initial policy
 defaults:
 
-- Minimum match score: **80/100**.
+- Minimum match score: **90/100**.
 - Employer: verified or meets a documented legitimacy-evidence threshold.
 - Maximum: **10 external submission attempts per day**.
 - Duplicate prevention, automatic CV selection, cover-letter generation, and
@@ -309,13 +371,16 @@ communications and interview preparation; and agent/queue/audit operations.
    encrypted local-development CV management with 30-day retention are
    implemented. Production object-storage configuration remains before
    production CV storage.
-3. Greenhouse public discovery is implemented as a manual, discovery-only
-   connector; additional official connectors and automated scheduling remain.
-4. Explainable keyword match evaluation is implemented in dry-run. A local,
-   on-demand CV text preview is implemented, but semantic profile-fact
-   extraction, verified profile ingestion, automatic document selection, and
-   application preparation remain pending further validation. No extracted
-   text becomes a profile fact without explicit manual review and verification.
+3. Greenhouse public discovery is implemented as a manual and scheduled,
+   discovery-only connector; company-name-only source resolution and
+   additional official connectors remain.
+4. Explainable keyword match evaluation is implemented in dry-run. Review-only
+   AI job preparation now uses public listings and manually verified profile
+   facts/skills; it does not select a CV or submit applications. Local,
+   section-heading CV parsing and public portfolio import create unverified
+   suggestions; semantic CV/profile extraction and automatic document
+   selection remain pending further validation. No suggestion becomes
+   verified without explicit manual review.
 5. Add one permitted application adapter at a time. Test policy gates,
    idempotency, daily limits, response evidence, reconciliation, and emergency
    stop before enabling autonomous submissions. Once enabled, qualifying

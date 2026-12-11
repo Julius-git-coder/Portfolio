@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, Eye, FileText, LoaderCircle, Trash2, Upload } from "lucide-react";
+import { Download, Eye, FileText, LoaderCircle, Sparkles, Trash2, Upload } from "lucide-react";
 import { adminApi } from "./api.js";
-import { useToast } from "./ToastProvider.jsx";
+import { useConfirm, useToast } from "./ToastProvider.jsx";
 
 const formatBytes = (bytes) => {
   if (bytes < 1024) return `${bytes} B`;
@@ -20,10 +20,12 @@ export default function CareerAgentDocuments() {
   const [extraction, setExtraction] = useState(null);
   const [skillDraft, setSkillDraft] = useState("");
   const [extractingDocumentId, setExtractingDocumentId] = useState(null);
+  const [creatingSuggestionsForId, setCreatingSuggestionsForId] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [isSavingPreviewSkill, setIsSavingPreviewSkill] = useState(false);
   const fileInputRef = useRef(null);
+  const confirm = useConfirm();
   const { notify } = useToast();
 
   const loadDocuments = async () => {
@@ -71,11 +73,13 @@ export default function CareerAgentDocuments() {
 
     try {
       await adminApi("/admin/career-agent/cvs", { method: "POST", body });
+      window.dispatchEvent(new Event("career-agent:cvs-updated"));
       setName("");
       setFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       try {
         await loadDocuments();
+        window.dispatchEvent(new Event("career-agent:cvs-updated"));
         notify("CV uploaded and encrypted for private storage.");
       } catch (refreshError) {
         setStorageReady(false);
@@ -90,9 +94,17 @@ export default function CareerAgentDocuments() {
   };
 
   const deleteDocument = async (document) => {
-    if (!window.confirm(`Permanently delete "${document.name}"?`)) return;
+    if (!await confirm({
+      title: "Permanently delete this CV?",
+      description: `"${document.name}" and all facts linked to this CV will be deleted. This cannot be undone.`,
+      confirmLabel: "Delete CV",
+      variant: "danger",
+    })) return;
+
     try {
       await adminApi(`/admin/career-agent/cvs/${document.id}`, { method: "DELETE" });
+      window.dispatchEvent(new Event("career-agent:cvs-updated"));
+      window.dispatchEvent(new Event("career-agent:profile-facts-updated"));
       if (extraction?.document_id === document.id) {
         setExtraction(null);
         setSkillDraft("");
@@ -128,6 +140,33 @@ export default function CareerAgentDocuments() {
     }
   };
 
+  const createProfileSuggestions = async (document) => {
+    setCreatingSuggestionsForId(document.id);
+    try {
+      const response = await adminApi(`/admin/career-agent/cvs/${document.id}/suggestions`, {
+        method: "POST",
+      });
+      window.dispatchEvent(new Event("career-agent:profile-skills-updated"));
+      window.dispatchEvent(new Event("career-agent:profile-facts-updated"));
+
+      const count = response.facts_added + response.skills_added;
+      const summary = count === 0
+        ? response.duplicates_skipped > 0
+          ? `All ${response.duplicates_skipped} detected suggestion(s) already exist.`
+          : "No suggestions were recognized. Check that the CV has readable text and standard section headings."
+        : `Created ${response.facts_added} fact and ${response.skills_added} skill suggestion(s); ${response.duplicates_skipped} duplicate(s) skipped.`;
+      const truncation = response.truncated
+        ? " Extraction reached its text limit, so only partial CV content was considered."
+        : "";
+      notify(`${summary} All suggestions remain unverified; review them against the original CV.${truncation}`);
+    } catch (requestError) {
+      if (requestError.status === 503) setStorageReady(false);
+      notify(requestError.message || "Could not create local CV suggestions.", { type: "error" });
+    } finally {
+      setCreatingSuggestionsForId(null);
+    }
+  };
+
   const addPreviewSkill = async (event) => {
     event.preventDefault();
     if (!extraction || !skillDraft.trim()) return;
@@ -160,7 +199,8 @@ export default function CareerAgentDocuments() {
         <p className="mt-1 text-sm leading-6 text-gray-600">
           Upload PDF or DOCX files up to 4 MB. Files are encrypted by the API before storage,
           are never publicly linked, and are never submitted to employers. You can request a
-          local text preview; extracted text is not saved or sent to external services. CV files
+          local text preview or create unverified suggestions using local section-heading rules;
+          raw extracted text is not persisted or sent to external services. CV files
           and records are permanently deleted after the configured retention period (30 days by default).
           DOCX extraction briefly uses a restricted temporary file on the API, which is deleted after parsing.
         </p>
@@ -225,12 +265,12 @@ export default function CareerAgentDocuments() {
         ) : (
           <ul className="mt-3 divide-y divide-gray-100 rounded-xl border border-gray-200">
             {documents.map((document) => (
-              <li key={document.id} className="flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center">
+              <li key={document.id} className="grid min-w-0 gap-4 p-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,40rem)] xl:items-center">
                 <div className="flex min-w-0 items-start gap-3">
                   <FileText aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
                   <div className="min-w-0">
                     <p className="break-words font-semibold text-gray-900">{document.name}</p>
-                    <p className="break-all text-sm text-gray-600">{document.original_filename}</p>
+                    <p className="break-words text-sm text-gray-600 [overflow-wrap:anywhere]">{document.original_filename}</p>
                     <p className="mt-1 text-xs text-gray-500">
                       {document.mime_type} · {formatBytes(document.size_bytes)} · {formatDate(document.created_at)}
                     </p>
@@ -239,10 +279,21 @@ export default function CareerAgentDocuments() {
                     </p>
                   </div>
                 </div>
-                <div className="flex shrink-0 gap-2">
+                <div className="flex min-w-0 flex-wrap gap-2 xl:justify-end">
                   <button
                     type="button"
-                    disabled={extractingDocumentId !== null || isSavingPreviewSkill || !storageReady}
+                    disabled={creatingSuggestionsForId !== null || extractingDocumentId !== null || isSavingPreviewSkill || !storageReady}
+                    onClick={() => createProfileSuggestions(document)}
+                    className="inline-flex items-center gap-2 rounded-lg border border-purple-200 px-3 py-2 text-sm font-semibold text-purple-700 hover:bg-purple-50 disabled:cursor-wait disabled:opacity-60"
+                  >
+                    {creatingSuggestionsForId === document.id
+                      ? <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin" />
+                      : <Sparkles aria-hidden="true" className="h-4 w-4" />}
+                    {creatingSuggestionsForId === document.id ? "Extracting locally..." : "Create suggestions"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={creatingSuggestionsForId !== null || extractingDocumentId !== null || isSavingPreviewSkill || !storageReady}
                     onClick={() => extractDocumentText(document)}
                     className="inline-flex items-center gap-2 rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60"
                   >
@@ -260,7 +311,7 @@ export default function CareerAgentDocuments() {
                   </a>
                   <button
                     type="button"
-                    disabled={extractingDocumentId !== null || isSavingPreviewSkill}
+                    disabled={creatingSuggestionsForId !== null || extractingDocumentId !== null || isSavingPreviewSkill}
                     onClick={() => deleteDocument(document)}
                     className="inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:cursor-wait disabled:opacity-60"
                   >
@@ -283,8 +334,9 @@ export default function CareerAgentDocuments() {
               </h3>
               <p className="mt-1 text-sm leading-6 text-gray-700">
                 Review every claim yourself. This preview is temporary and is not saved. It will
-                not automatically add profile skills; use the form below to add a selected skill
-                as unverified. Only skills you manually verify can affect matching.
+                not automatically add profile data; use the form below to add a selected skill
+                as unverified, or create local suggestions from recognized CV sections. Only
+                profile entries you manually verify can affect matching.
                 {extraction.page_count !== null
                   ? ` Extracted from ${Math.min(extraction.page_count, 10)} of ${extraction.page_count} PDF pages.`
                   : ""}
